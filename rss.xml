@@ -7679,6 +7679,68 @@ flutter --version
 &lt;li&gt;&lt;a href=&quot;https://github.com/flutter/flutter/issues/163984&quot;&gt;https://github.com/flutter/flutter/issues/163984&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a href=&quot;https://speakerdeck.com/chigichan24/a-day-hot-reload-was-not-working&quot;&gt;https://speakerdeck.com/chigichan24/a-day-hot-reload-was-not-working&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
+</content:encoded></item><item><title>flutter fvm 設定について</title><link>https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</guid><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
+&lt;p&gt;fvmのセットアップ方法をまとめます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# インストール
+brew tap leoafarias/fvm
+brew install fvm
+
+# flutter install
+# インストールできるリストを確認
+fvm releases
+
+# インストール
+fvm stable
+fvm 3.41.4
+
+# インストールされているリストを確認
+fvm list
+
+# 環境変数設定
+echo -e &quot;\n# FVM Global Flutter Path\nexport PATH=\&quot;\$HOME/fvm/default/bin\&quot;:\&quot;\$PATH\&quot;&quot; &amp;gt;&amp;gt; ~/.zshrc
+source ~/.zshrc
+
+# バージョン確認
+flutter --version
+
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;プロジェクトローカルで指定する方法&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;# プロジェクトローカルで指定
+fvm use &amp;lt;使用したいバージョン&amp;gt;
+# 作成されるファイル) .fvm/fvm_config.json
+
+# 他メンバが開いたときに指定されたバージョンのインストール
+fvm install
+
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;IDE側でSDK設定
+&lt;ul&gt;
+&lt;li&gt;vscodeの場合（.vscode/settings.json）&lt;/li&gt;
+&lt;li&gt;以下の設定を追加して認識させること&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;{
+  &quot;dart.flutterSdkPath&quot;: &quot;.fvm/flutter_sdk&quot;,
+  &quot;search.exclude&quot;: {
+    &quot;**/.fvm&quot;: true
+  },
+  &quot;files.exclude&quot;: {
+    &quot;**/.fvm&quot;: true
+  }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;gitignoreでsdkファイルは除外すること&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;# FVM
+.fvm/flutter_sdk
+&lt;/code&gt;&lt;/pre&gt;
+&lt;blockquote&gt;
+&lt;p&gt;でも、プロジェクトごとにsdkを置くのはディスク容量取るのであまりやりたくない&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;That&apos;s all!&lt;/p&gt;
 </content:encoded></item><item><title>Git に誤ってプッシュしたセンシティブデータを完全削除する方法</title><link>https://tutttuwi.github.io/posts/2026-03-16_git-delete-sensitive-data/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_git-delete-sensitive-data/</guid><description>APIキーやパスワードなどのクレデンシャル情報をGitリポジトリに誤ってコミット・プッシュしてしまった場合の、GitLab・GitHub 両対応の完全削除手順を解説します。</description><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;APIキー、パスワード、秘密鍵などのセンシティブな情報を誤って Git リポジトリにコミット・プッシュしてしまった場合、&lt;strong&gt;単純に &lt;code&gt;git rm&lt;/code&gt; してコミットするだけでは不十分&lt;/strong&gt;です。Git の履歴にはすべての変更が記録されているため、過去のコミットを辿れば誰でも削除したつもりのファイルを参照できてしまいます。&lt;/p&gt;
 &lt;p&gt;この記事では、GitLab および GitHub から該当ファイルの履歴を物理的に削除する手順を解説します。&lt;/p&gt;
@@ -7886,68 +7948,6 @@ git apply my.patch
 &lt;/table&gt;
 &lt;p&gt;そもそも防ぐためには &lt;code&gt;.gitignore&lt;/code&gt; の徹底や &lt;a href=&quot;https://github.com/awslabs/git-secrets&quot;&gt;git-secrets&lt;/a&gt; などのプリコミットフックの導入が有効です。「消す方法」を知ることも大事ですが、「プッシュしない仕組み」を先に整えることを強くお勧めします。&lt;/p&gt;
 &lt;p&gt;That&apos;s all!&lt;/p&gt;
-</content:encoded></item><item><title>flutter fvm 設定について</title><link>https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</guid><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
-&lt;p&gt;fvmのセットアップ方法をまとめます。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;# インストール
-brew tap leoafarias/fvm
-brew install fvm
-
-# flutter install
-# インストールできるリストを確認
-fvm releases
-
-# インストール
-fvm stable
-fvm 3.41.4
-
-# インストールされているリストを確認
-fvm list
-
-# 環境変数設定
-echo -e &quot;\n# FVM Global Flutter Path\nexport PATH=\&quot;\$HOME/fvm/default/bin\&quot;:\&quot;\$PATH\&quot;&quot; &amp;gt;&amp;gt; ~/.zshrc
-source ~/.zshrc
-
-# バージョン確認
-flutter --version
-
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;プロジェクトローカルで指定する方法&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;# プロジェクトローカルで指定
-fvm use &amp;lt;使用したいバージョン&amp;gt;
-# 作成されるファイル) .fvm/fvm_config.json
-
-# 他メンバが開いたときに指定されたバージョンのインストール
-fvm install
-
-&lt;/code&gt;&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;IDE側でSDK設定
-&lt;ul&gt;
-&lt;li&gt;vscodeの場合（.vscode/settings.json）&lt;/li&gt;
-&lt;li&gt;以下の設定を追加して認識させること&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;pre&gt;&lt;code&gt;{
-  &quot;dart.flutterSdkPath&quot;: &quot;.fvm/flutter_sdk&quot;,
-  &quot;search.exclude&quot;: {
-    &quot;**/.fvm&quot;: true
-  },
-  &quot;files.exclude&quot;: {
-    &quot;**/.fvm&quot;: true
-  }
-}
-&lt;/code&gt;&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;gitignoreでsdkファイルは除外すること&lt;/li&gt;
-&lt;/ul&gt;
-&lt;pre&gt;&lt;code&gt;# FVM
-.fvm/flutter_sdk
-&lt;/code&gt;&lt;/pre&gt;
-&lt;blockquote&gt;
-&lt;p&gt;でも、プロジェクトごとにsdkを置くのはディスク容量取るのであまりやりたくない&lt;/p&gt;
-&lt;/blockquote&gt;
-&lt;p&gt;That&apos;s all!&lt;/p&gt;
 </content:encoded></item><item><title>rbenvの設定方法について</title><link>https://tutttuwi.github.io/posts/2026-03-13_setup-rbenv/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-13_setup-rbenv/</guid><pubDate>Fri, 13 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;flutter開発していて、以下の構成で進めていたが、cocoapodsが不安定になってきたので、gemfileのバージョン固定に乗り換えるためにrbenvの設定方法についてまとめます。&lt;/p&gt;
 &lt;ul&gt;
@@ -8082,34 +8082,6 @@ gem &quot;sqlite3&quot;
 &lt;h3&gt;Gemfile管理のイメージ&lt;/h3&gt;
 &lt;p&gt;Gemfileは「注文書」、Gemfile.lockは「納品書（確定版）」のような関係です。&lt;/p&gt;
 &lt;hr /&gt;
-</content:encoded></item><item><title>Markdownファイルをリアルタイムで編集する方法</title><link>https://tutttuwi.github.io/posts/2026-02-25_edit-markdown-efficiency/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-02-25_edit-markdown-efficiency/</guid><pubDate>Wed, 25 Feb 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
-&lt;p&gt;Markdown編集の管理方法について&lt;/p&gt;
-&lt;h2&gt;VSCode Extension&lt;/h2&gt;
-&lt;h3&gt;Markdown Editor&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;a href=&quot;https://marketplace.cursorapi.com/items/?itemName=zaaack.markdown-editor&quot;&gt;https://marketplace.cursorapi.com/items/?itemName=zaaack.markdown-editor&lt;/a&gt;&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;拡張機能でWYSIWYGが実現できるエディタ&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;Tools&lt;/h2&gt;
-&lt;h3&gt;MarkText&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;a href=&quot;https://github.com/marktext/marktext&quot;&gt;https://github.com/marktext/marktext&lt;/a&gt;&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;code&gt;brew&lt;/code&gt;経由だとインストール後に起動できないことを確認しました。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;以下より直接インストールすることで動作確認ができました。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;a href=&quot;https://github.com/marktext/marktext?tab=readme-ov-file#download-and-installation&quot;&gt;https://github.com/marktext/marktext?tab=readme-ov-file#download-and-installation&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
 </content:encoded></item><item><title>GoogleCalendarイベント追加リンク作成方法</title><link>https://tutttuwi.github.io/posts/2026-02-25_add-google-calendar-event/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-02-25_add-google-calendar-event/</guid><pubDate>Wed, 25 Feb 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;GoogleCalendarイベントをリンクから作成する方法についてまとめます。&lt;/p&gt;
 &lt;h2&gt;作成方法参考&lt;/h2&gt;
@@ -8153,6 +8125,34 @@ location=North Pole
 &lt;h2&gt;サンプルURL&lt;/h2&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;a href=&quot;https://calendar.google.com/calendar/u/0/r/eventedit?text=Birthday&amp;amp;dates=20201231T193000Z/20201231T223000Z&amp;amp;details=With+clowns+and+stuff&amp;amp;location=North+Pole&quot;&gt;https://calendar.google.com/calendar/u/0/r/eventedit?text=Birthday&amp;amp;dates=20201231T193000Z/20201231T223000Z&amp;amp;details=With+clowns+and+stuff&amp;amp;location=North+Pole&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>Markdownファイルをリアルタイムで編集する方法</title><link>https://tutttuwi.github.io/posts/2026-02-25_edit-markdown-efficiency/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-02-25_edit-markdown-efficiency/</guid><pubDate>Wed, 25 Feb 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
+&lt;p&gt;Markdown編集の管理方法について&lt;/p&gt;
+&lt;h2&gt;VSCode Extension&lt;/h2&gt;
+&lt;h3&gt;Markdown Editor&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;a href=&quot;https://marketplace.cursorapi.com/items/?itemName=zaaack.markdown-editor&quot;&gt;https://marketplace.cursorapi.com/items/?itemName=zaaack.markdown-editor&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;拡張機能でWYSIWYGが実現できるエディタ&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;Tools&lt;/h2&gt;
+&lt;h3&gt;MarkText&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;a href=&quot;https://github.com/marktext/marktext&quot;&gt;https://github.com/marktext/marktext&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;code&gt;brew&lt;/code&gt;経由だとインストール後に起動できないことを確認しました。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;以下より直接インストールすることで動作確認ができました。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/marktext/marktext?tab=readme-ov-file#download-and-installation&quot;&gt;https://github.com/marktext/marktext?tab=readme-ov-file#download-and-installation&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>ローカルLLM実践入門</title><link>https://tutttuwi.github.io/posts/2025-04_%E3%83%AD%E3%83%BC%E3%82%AB%E3%83%ABllm%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2025-04_%E3%83%AD%E3%83%BC%E3%82%AB%E3%83%ABllm%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</guid><pubDate>Thu, 17 Apr 2025 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;基本情報&lt;/h2&gt;
 &lt;pre&gt;&lt;code&gt;価格：2530円（本体2300円）　発行・発売日：2024年12月23日
@@ -39581,6 +39581,23 @@ public static long generateSerialNumber() {
 &lt;ul&gt;
 &lt;li&gt;Excelの学習の延長と思い学習することにした&lt;/li&gt;
 &lt;/ul&gt;
+</content:encoded></item><item><title>ExcelVBAエキスパート</title><link>https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;ExcelVBAエキスパート&lt;/h1&gt;
+&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2016_01_vba_excel_standard.jpg&quot; alt=&quot;2016_01_vba_excel_standard&quot; title=&quot;2016_01_vba_excel_standard&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;/div&amp;gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;/pdf/ExcelVBA%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;学んだこと&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;VBAの基礎構文&lt;/li&gt;
+&lt;li&gt;ExcelオブジェクトをVBAで扱う方法&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;手に取った理由&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;業務でVBAコードを書ければ自動化できるタスクがあったため、将来的にもExcelは使用していくことを考えて知識が欲しい&lt;/li&gt;
+&lt;li&gt;簡単なマクロなら数時間で実装できるスキルが欲しい&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item><item><title>HTML5デザイン</title><link>https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;HTML5デザイン&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
 &amp;lt;img src=&quot;/img/cover/2016_01_html5_design.jpg&quot; alt=&quot;2016_01_html5_design&quot; title=&quot;2016_01_html5_design&quot; style=&quot;width:980px&quot;&amp;gt;
@@ -39648,23 +39665,6 @@ public static long generateSerialNumber() {
 &lt;ul&gt;
 &lt;li&gt;Commonsのライブラリーを業務で有効活用できておらず、どのようなものがあるか体系的に知りたかった&lt;/li&gt;
 &lt;li&gt;車輪の再開発反対派&lt;/li&gt;
-&lt;/ul&gt;
-</content:encoded></item><item><title>ExcelVBAエキスパート</title><link>https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;ExcelVBAエキスパート&lt;/h1&gt;
-&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2016_01_vba_excel_standard.jpg&quot; alt=&quot;2016_01_vba_excel_standard&quot; title=&quot;2016_01_vba_excel_standard&quot; style=&quot;width:980px&quot;&amp;gt;
-&amp;lt;/div&amp;gt;&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;a href=&quot;/pdf/ExcelVBA%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;学んだこと&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;VBAの基礎構文&lt;/li&gt;
-&lt;li&gt;ExcelオブジェクトをVBAで扱う方法&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;手に取った理由&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;業務でVBAコードを書ければ自動化できるタスクがあったため、将来的にもExcelは使用していくことを考えて知識が欲しい&lt;/li&gt;
-&lt;li&gt;簡単なマクロなら数時間で実装できるスキルが欲しい&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>Java言語で学ぶデザインパターン入門</title><link>https://tutttuwi.github.io/posts/2015_10_java%E8%A8%80%E8%AA%9E%E3%81%A7%E5%AD%A6%E3%81%B6%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3%E3%83%91%E3%82%BF%E3%83%BC%E3%83%B3%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_10_java%E8%A8%80%E8%AA%9E%E3%81%A7%E5%AD%A6%E3%81%B6%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3%E3%83%91%E3%82%BF%E3%83%BC%E3%83%B3%E5%85%A5%E9%96%80/</guid><pubDate>Thu, 01 Oct 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Java言語で学ぶデザインパターン入門&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
