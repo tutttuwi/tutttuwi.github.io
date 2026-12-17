@@ -1,4 +1,790 @@
-<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>NoccaLabs</title><description>暮らしを少し便利にするアプリを開発しています。</description><link>https://tutttuwi.github.io/</link><language>en</language><item><title>Open Ralph Wiggum を読んでわかったこと — 外側の while ループでエージェントを回す</title><link>https://tutttuwi.github.io/posts/2026-08-11_open-ralph-wiggum/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-08-11_open-ralph-wiggum/</guid><description>Open Ralph Wiggum（ralph CLI）の仕組みを整理した。賢いプランナーではなく、同じプロンプトの反復・完了タグ監視・Git を記憶にしたハーネス。</description><pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;&lt;a href=&quot;https://github.com/Th0rgal/open-ralph-wiggum&quot;&gt;Open Ralph Wiggum&lt;/a&gt; は、Claude Code / Codex / Copilot CLI / Cursor Agent / Qwen Code / OpenCode を外側のループで回す CLI（&lt;code&gt;ralph&lt;/code&gt;）だ。Geoffrey Huntley の &lt;a href=&quot;https://ghuntley.com/ralph/&quot;&gt;Ralph Wiggum technique&lt;/a&gt; を実装したもので、README を読んだあとソース側の流れも追って、自分用に整理した。&lt;/p&gt;
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>NoccaLabs</title><description>暮らしを少し便利にするアプリを開発しています。</description><link>https://tutttuwi.github.io/</link><language>en</language><item><title>GitHub 無料プランで Pages デプロイが成果物ストレージ上限に当たったときの対処</title><link>https://tutttuwi.github.io/posts/2026-11-11_github-artifact%E5%AE%B9%E9%87%8F%E4%B8%8A%E9%99%90/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-11-11_github-artifact%E5%AE%B9%E9%87%8F%E4%B8%8A%E9%99%90/</guid><description>GitHub Actions のビルドは通ったのに、成果物のアップロードで Artifact storage quota has been hit になる原因と、無料プランでの消し方・溜めない運用を書く。</description><pubDate>Wed, 11 Nov 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;はじめに&lt;/h2&gt;
+&lt;p&gt;このブログは、GitHub Actions でビルドして GitHub Pages に載せています。先日、記事の PR を main にマージしたあと、Deploy to GitHub Pages のワークフローが失敗しました。&lt;/p&gt;
+&lt;p&gt;最初は、記事の Markdown が壊れたのかと疑いました。プリンターの紙切れなのに、原稿の誤字を疑うようなものです。ログを読むと、ビルド自体は成功していました。止まっていたのは、ビルドした資材を Artifact として預けるところです。&lt;/p&gt;
+&lt;p&gt;原因は、アカウント全体の成果物ストレージ枠がいっぱいになっていたことです。GitHub 無料プラン（GitHub Free）のこの枠は、2026年11月時点で 500 MB です。GitHub Packages のストレージと共有されます。自分のブログリポジトリはプライベートなので、この枠がそのまま当たりました。&lt;/p&gt;
+&lt;h2&gt;起きたエラー&lt;/h2&gt;
+&lt;p&gt;ジョブのログには、次のメッセージが出ます。2025年以降の公開された実行ログでは、次の全文が確認できます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;Failed to CreateArtifact: Artifact storage quota has been hit. Unable to upload any new artifacts. Usage is recalculated every 6-12 hours.
+More info on storage limits: https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions#calculating-minute-and-storage-spending
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;以前のバージョンでは、先頭が &lt;code&gt;Error: Create Artifact Container failed:&lt;/code&gt; になっている例もあります。いずれも「成果物の保存枠に達したので、新しい成果物は置けない」という意味です。&lt;/p&gt;
+&lt;p&gt;ポイントは、テストやサイトのビルドが失敗したわけではない、というところです。預ける棚が満杯なだけです。デプロイジョブは、成果物を受け取れないので続きをスキップし、ワークフロー全体が失敗になります。&lt;/p&gt;
+&lt;p&gt;「Usage is recalculated every 6-12 hours」は、公式の課金ドキュメントの記述と一致します。消した直後に再実行しても、枠の数字が追いつくまで同じエラーが続くことがあります。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;GitHub は、6 ~ 12 時間以内にアーティファクト ストレージの使用状況を更新します。アーティファクトを削除すると、現在のストレージの領域が解放されますが、現在の課金サイクルのストレージ課金の計算に使用される、未収のストレージ使用量は削減されません。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions の課金&lt;/a&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;図書館で本を返却ボックスに入れたあと、貸出記録から消えるまで時間がかかるのに似ています。実物はもう棚に戻っているのに、カードの履歴だけが遅れます。&lt;/p&gt;
+&lt;h2&gt;なぜ起きるのか&lt;/h2&gt;
+&lt;h3&gt;Pages のデプロイは、成果物を一度預ける&lt;/h3&gt;
+&lt;p&gt;公式が案内する GitHub Pages のカスタムワークフローは、だいたい次の流れです。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;ソースをビルドする&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;actions/upload-pages-artifact&lt;/code&gt; で、静的ファイルを成果物として預ける&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;actions/deploy-pages&lt;/code&gt; が、その成果物を受け取って Pages に公開する&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;このブログのデプロイワークフローは、&lt;code&gt;actions/upload-artifact@v4&lt;/code&gt; を &lt;code&gt;retention-days: 1&lt;/code&gt;（1日で期限切れ）で使っています。公式の Pages 向けアクションとは名前が違いますが、「ビルド結果を一度 Artifact に預ける」という点は同じです。その預かりが、アカウントの成果物ストレージ枠を使います。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;actions/upload-pages-artifact&lt;/code&gt; の &lt;code&gt;retention-days&lt;/code&gt; の既定値も 1 日です。短く設定してあっても、実行のたびに新しい荷物が入ります。同じアカウントの別リポジトリに、既定の 90 日保持の成果物が残っていれば、そちらの荷物が先に枠を埋めます。枠はリポジトリごとではなく、アカウントで共有されます。&lt;/p&gt;
+&lt;p&gt;流れは次のとおりです。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+  A[&quot;1. ソースをビルドする&quot;] --&amp;gt; B[&quot;2. 成果物を Artifact に預ける&quot;]
+  B --&amp;gt; C{&quot;アカウントのストレージ枠&quot;}
+  C --&amp;gt;|空きがある| D[&quot;3. GitHub Pages へデプロイ&quot;]
+  C --&amp;gt;|上限に達している| E[&quot;アップロード失敗&quot;]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;無料プランの容量と、数字の遅れ&lt;/h3&gt;
+&lt;p&gt;2026年11月時点の、プランに含まれる成果物ストレージは次のとおりです。キャッシュ用の枠（リポジトリあたり 10 GB）とは別です。ログファイルやジョブサマリーは、成果物の枠には入りません。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;プラン&lt;/th&gt;
+&lt;th&gt;成果物ストレージ&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Free&lt;/td&gt;
+&lt;td&gt;500 MB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Pro&lt;/td&gt;
+&lt;td&gt;1 GB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Free for organizations&lt;/td&gt;
+&lt;td&gt;500 MB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Team&lt;/td&gt;
+&lt;td&gt;2 GB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;GitHub Enterprise Cloud&lt;/td&gt;
+&lt;td&gt;50 GB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions の課金&lt;/a&gt;、&lt;a href=&quot;https://docs.github.com/en/actions/reference/limits&quot;&gt;Actions の制限&lt;/a&gt;&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;The artifact storage amounts shown are shared with GitHub Packages. This means your total storage across Actions artifacts and GitHub Packages storage cannot exceed the included amount for your plan.&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/en/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions billing&lt;/a&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;500 MB は、駅のコインロッカーひとつ分に近い広さです。毎週デプロイして、保持期間を既定の 90 日のままにしていると、古い荷物が期限まで居座ります。支払い方法を登録していないアカウントでは、枠を使い切ると追加の利用が止まります。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;アカウントに有効な支払方法が登録されていない場合、クォータを使い切ると使用がブロックされます。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions の課金&lt;/a&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;公式は、ストレージの「今ある量（現在のストレージ）」と「今月すでに積み上がった量（未収ストレージ）」を分けています。成果物を消すと、今ある量はすぐに減り、これ以降の時間あたりの加算は止まります。一方、今月すでに記録された使用量は、その請求サイクルの計算からは消えません。ロッカーは空いたのに、今月の利用時間の明細だけは残る、という分かれ方です。&lt;/p&gt;
+&lt;p&gt;アップロードの可否に使われる数字が、画面や API に反映されるまでが、先の 6〜12 時間です。消したあとにすぐ再実行してまた落ちても、まずはこの遅れを疑います。12 時間以上待っても同じなら、同じアカウントの別リポジトリや、共有枠を使う Packages の容量も見た方がよいです。未収ストレージそのものがアップロードを止めるかどうかは、公式の一文としては読み取れなかったので、未確認とします。&lt;/p&gt;
+&lt;h3&gt;パブリックリポジトリの扱い&lt;/h3&gt;
+&lt;p&gt;標準の GitHub-hosted runner の実行時間は、パブリックリポジトリと GitHub Pages、Dependabot では無料です。ストレージの計測について、公式はプライベートリポジトリを明示しています。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;プライベート リポジトリの場合、使用量はプランの 2 つの要素に基づいて計測されます。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions の課金&lt;/a&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;パブリックリポジトリの成果物が、同じ 500 MB の枠を消費するかどうかは、公式ドキュメントで明確な一文を見つけられませんでした。ここは未確認です。GitHub Packages については、パブリックパッケージの利用は無料と書かれています。成果物側に同じ例外が書いてあるかは、確認できませんでした。&lt;/p&gt;
+&lt;p&gt;自分の今回の失敗は、プライベートリポジトリでのデプロイなので、枠の対象であることははっきりしています。&lt;/p&gt;
+&lt;h2&gt;溜まった artifact を一括で削除するコマンド&lt;/h2&gt;
+&lt;p&gt;UI から、ワークフロー実行の概要にある成果物をひとつずつ消すこともできます。数が多いと現実的ではありません。GitHub CLI（&lt;code&gt;gh&lt;/code&gt;）と REST API で、個人アカウント配下のリポジトリをまとめて消せます。&lt;/p&gt;
+&lt;h3&gt;前提&lt;/h3&gt;
+&lt;p&gt;次を用意します。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/github-cli/github-cli/quickstart&quot;&gt;GitHub CLI&lt;/a&gt; を入れる&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;gh auth login&lt;/code&gt; で GitHub にログインする&lt;/li&gt;
+&lt;li&gt;必要なスコープが付いていることを確認する&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;成果物一覧の取得と削除は、REST API の次のエンドポイントです。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;一覧: &lt;code&gt;GET /repos/{owner}/{repo}/actions/artifacts&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;削除: &lt;code&gt;DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;クラシックの personal access token、および OAuth トークンでは、プライベートリポジトリの一覧取得と削除に &lt;code&gt;repo&lt;/code&gt; スコープが必要です。&lt;code&gt;gh auth login --with-token&lt;/code&gt; の公式説明でも、最低限のスコープに &lt;code&gt;repo&lt;/code&gt; が含まれます。対話ログインの既定スコープは、公式の一覧としては確認しきれなかったので、未確認とします。実行前に &lt;code&gt;gh auth status&lt;/code&gt; で &lt;code&gt;repo&lt;/code&gt; があるか見るか、足りなければ &lt;code&gt;gh auth refresh --scopes repo&lt;/code&gt; で足してください。&lt;/p&gt;
+&lt;p&gt;ファイングレインの personal access token で、どの個別権限を付ければよいかは、公式の成果物 API ページにはクラシックの &lt;code&gt;repo&lt;/code&gt; スコープしか書かれていませんでした。正確な権限名は未確認です。迷う場合は、クラシックの &lt;code&gt;repo&lt;/code&gt; スコープで実行するのが無難です。&lt;/p&gt;
+&lt;h3&gt;元のスクリプト&lt;/h3&gt;
+&lt;p&gt;次が、今回の整理の出発点になるスクリプトです。&lt;code&gt;ACCOUNT&lt;/code&gt; を自分の GitHub アカウント名に変えて使います。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;ACCOUNT=&quot;your-github-account-name&quot;
+
+gh repo list &quot;$ACCOUNT&quot; --limit 1000 \
+  --json nameWithOwner \
+  --jq &apos;.[].nameWithOwner&apos; |
+while IFS= read -r REPO; do
+  echo &quot;=== Processing: $REPO ===&quot;
+
+  gh api &quot;repos/$REPO/actions/artifacts&quot; \
+    --paginate \
+    --jq &apos;.artifacts[].id&apos; |
+  while IFS= read -r ARTIFACT_ID; do
+    gh api --method DELETE \
+      &quot;repos/$REPO/actions/artifacts/$ARTIFACT_ID&quot; \
+      --silent &amp;amp;&amp;amp;
+      echo &quot;Deleted: $REPO / $ARTIFACT_ID&quot;
+  done
+done
+
+echo &quot;=== Completed ===&quot;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;各部分の役割は次のとおりです。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;gh repo list&lt;/code&gt; は、指定したユーザー（または Organization）がオーナーのリポジトリを列挙します。既定の取得件数は 30 件なので、&lt;code&gt;--limit 1000&lt;/code&gt; で上限を広げています。&lt;code&gt;--json&lt;/code&gt; と &lt;code&gt;--jq&lt;/code&gt; で、&lt;code&gt;owner/repo&lt;/code&gt; 形式の名前だけを一行ずつ出します。&lt;/p&gt;
+&lt;p&gt;内側の &lt;code&gt;gh api .../actions/artifacts --paginate&lt;/code&gt; は、そのリポジトリの成果物 ID をページをまたいで取得します。取得した ID を、その場で &lt;code&gt;DELETE&lt;/code&gt; します。&lt;code&gt;--silent&lt;/code&gt; は API の応答本文を隠す指定で、成功時は自分で &lt;code&gt;Deleted:&lt;/code&gt; と表示しています。&lt;/p&gt;
+&lt;p&gt;この書き方で足りることも多いです。ただ、一覧のページを読み進めながら、同時に行を消しています。ページングがずれて、一部が消え残ることがあります。名簿の 1 ページ目を見ながら人を抜き、次のページを開いたら、後ろの人が前のページへ繰り上がっていて、その人を飛ばしてしまう、という動きです。&lt;/p&gt;
+&lt;h3&gt;改良版: 先に ID を全部集めてから消す&lt;/h3&gt;
+&lt;p&gt;先にリポジトリ一覧と、各リポジトリの成果物 ID を変数へ取り切り、そのあとで削除します。一覧の取得が終わってから消すので、ページの繰り上がりを避けられます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;ACCOUNT=&quot;your-github-account-name&quot;
+
+repos=&quot;$(gh repo list &quot;$ACCOUNT&quot; --limit 1000 \
+  --json nameWithOwner \
+  --jq &apos;.[].nameWithOwner&apos;)&quot;
+
+while IFS= read -r REPO; do
+  [ -z &quot;$REPO&quot; ] &amp;amp;&amp;amp; continue
+  echo &quot;=== Processing: $REPO ===&quot;
+
+  ids=&quot;$(gh api &quot;repos/$REPO/actions/artifacts&quot; \
+    --paginate \
+    --jq &apos;.artifacts[].id&apos;)&quot;
+
+  while IFS= read -r ARTIFACT_ID; do
+    [ -z &quot;$ARTIFACT_ID&quot; ] &amp;amp;&amp;amp; continue
+    if gh api --method DELETE \
+      &quot;repos/$REPO/actions/artifacts/$ARTIFACT_ID&quot; \
+      --silent; then
+      echo &quot;Deleted: $REPO / $ARTIFACT_ID&quot;
+    else
+      echo &quot;Failed: $REPO / $ARTIFACT_ID&quot; &amp;gt;&amp;amp;2
+    fi
+  done &amp;lt;&amp;lt;&amp;lt; &quot;$ids&quot;
+done &amp;lt;&amp;lt;&amp;lt; &quot;$repos&quot;
+
+echo &quot;=== Completed ===&quot;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;削除に失敗した ID は標準エラーへ出します。成果物がないリポジトリは、空行を読み飛ばして次へ進みます。&lt;/p&gt;
+&lt;p&gt;:::caution&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;いったん削除した成果物を復元することはできません。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.github.com/ja/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts&quot;&gt;ワークフローの成果物を削除する&lt;/a&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;消す前に、まだダウンロードしたい成果物がないかだけは見てください。
+:::&lt;/p&gt;
+&lt;h3&gt;注意点&lt;/h3&gt;
+&lt;p&gt;このスクリプトは、&lt;code&gt;$ACCOUNT&lt;/code&gt; がオーナーのリポジトリが対象です。&lt;code&gt;gh repo list&lt;/code&gt; の公式説明どおり、渡したアカウントが所有するものだけが並びます。自分がメンバーになっているだけの Organization リポジトリは含まれません。Organization 側も掃除したいときは、その Organization 名で別途実行します。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;--limit 1000&lt;/code&gt; を超えるリポジトリがある場合、残りは処理されません。件数が 1000 に近い人は、出力を見て取りこぼしがないか確認してください。&lt;/p&gt;
+&lt;p&gt;消したあとも、アップロードが通るまで 6〜12 時間かかることがあります。枠が空いたように見えても、焦って連続再実行しなくても大丈夫です。コーヒーを淹れるには長いので、その間に保持期間の設定を見直す方が生産的です。&lt;/p&gt;
+&lt;h2&gt;無料プランでの運用のコツ&lt;/h2&gt;
+&lt;p&gt;消すだけでは、また満杯になります。無料プランで続けるなら、入れる量と置く期間を先に決めた方が楽です。&lt;/p&gt;
+&lt;h3&gt;retention-days で保存期間を短くする&lt;/h3&gt;
+&lt;p&gt;ワークフローのアップロード手順に &lt;code&gt;retention-days&lt;/code&gt; を付けると、その成果物だけ早く期限切れにできます。値は、リポジトリ（または Organization / Enterprise）で決めた上限を超えられません。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;- name: Upload artifact
+  uses: actions/upload-artifact@v4
+  with:
+    name: dist
+    path: dist
+    retention-days: 1
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;このブログは、すでに 1 日にしています。Pages 向けの &lt;code&gt;actions/upload-pages-artifact&lt;/code&gt; も、既定が 1 日です。デプロイが終われば用済みの荷物なので、長く置く理由は薄いです。&lt;/p&gt;
+&lt;p&gt;リポジトリ全体の既定値も変えられます。Settings → Actions → General の「Check, workflow run, status, artifact and log retention」です。既定は 90 日です。パブリックリポジトリは 1〜90 日、プライベートリポジトリは 1〜400 日の範囲で変えられます。ただし、変更はこれから作られるものにだけ効きます。すでに置いてある成果物には遡りません。&lt;/p&gt;
+&lt;p&gt;もうひとつ、2026年10月1日以降の注意があります。このリポジトリ設定は、成果物とログだけでなく、チェック、ワークフロー実行、コミットステータスの保持にも使われます。ここを 1 日に下げると、実行履歴も早く消えます。成果物だけ短くしたいなら、アップロード手順の &lt;code&gt;retention-days&lt;/code&gt; を使う方が影響が小さいです。&lt;/p&gt;
+&lt;h3&gt;不要な成果物を作らない&lt;/h3&gt;
+&lt;p&gt;枠を食うのは、アップロードした成果物だけです。デバッグ用に大きなディレクトリを毎回載せていないか、別ジョブへ渡す予定のないファイルまで預かっていないかを見ます。テスト結果をあとから見ないなら、そもそもアップロードしない方が、500 MB とは長く付き合えます。&lt;/p&gt;
+&lt;p&gt;同じアカウントの他リポジトリに、90 日保持の成果物が残っていないかも、一度は見た方がよいです。今回の自分も、ブログ側の保持期間は短かったのに、アカウント全体の棚が先に埋まりました。&lt;/p&gt;
+&lt;h3&gt;古い成果物を定期的に消すワークフロー&lt;/h3&gt;
+&lt;p&gt;手動スクリプトは、気づいたときの掃除向きです。同じリポジトリで定期的に消すなら、スケジュールワークフローを置けます。&lt;code&gt;GITHUB_TOKEN&lt;/code&gt; の権限は、そのワークフローがあるリポジトリに限られます。アカウント横断の掃除はできないので、先のスクリプトと役割が違います。&lt;/p&gt;
+&lt;p&gt;削除には &lt;code&gt;actions: write&lt;/code&gt; を付けます。公式の認証手順でも、ジョブごとに必要な権限だけを &lt;code&gt;permissions&lt;/code&gt; で付ける例が示されています。次の例は、作成から 1 日以上経った成果物だけ消します。実行中のデプロイが使っている、できたての成果物までは巻き込みません。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;name: Delete old artifacts
+
+on:
+  schedule:
+    # 毎週日曜 00:00（JST）。Actions の cron は UTC。
+    - cron: &quot;0 15 * * 6&quot;
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete artifacts older than one day
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REPO=&quot;${GITHUB_REPOSITORY}&quot;
+          KEEP_SECONDS=86400
+
+          ids=&quot;$(gh api &quot;repos/${REPO}/actions/artifacts&quot; \
+            --paginate \
+            --jq --argjson keep &quot;$KEEP_SECONDS&quot; \
+            &apos;.artifacts[] | select((.created_at | fromdateiso8601) &amp;lt; (now - $keep)) | .id&apos;)&quot;
+
+          while IFS= read -r ARTIFACT_ID; do
+            [ -z &quot;${ARTIFACT_ID}&quot; ] &amp;amp;&amp;amp; continue
+            if gh api --method DELETE \
+              &quot;repos/${REPO}/actions/artifacts/${ARTIFACT_ID}&quot; \
+              --silent; then
+              echo &quot;Deleted: ${REPO} / ${ARTIFACT_ID}&quot;
+            else
+              echo &quot;Failed: ${REPO} / ${ARTIFACT_ID}&quot; &amp;gt;&amp;amp;2
+            fi
+          done &amp;lt;&amp;lt;&amp;lt; &quot;${ids}&quot;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;GitHub-hosted runner で &lt;code&gt;gh&lt;/code&gt; を使う手順は、公式の CLI 認証ドキュメントにも載っています。トークンは &lt;code&gt;GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}&lt;/code&gt; で渡します。&lt;/p&gt;
+&lt;h3&gt;成果物を使わないデプロイとの比べ方&lt;/h3&gt;
+&lt;p&gt;別の道として、ビルド結果を &lt;code&gt;gh-pages&lt;/code&gt; ブランチへ直接 push する方法があります。&lt;code&gt;peaceiris/actions-gh-pages&lt;/code&gt; がその一例です。成果物ストレージを経由しないので、今回の上限には当たりません。権限は &lt;code&gt;contents: write&lt;/code&gt; が必要です。公式の Pages 向けドキュメントが推しているのは、&lt;code&gt;upload-pages-artifact&lt;/code&gt; と &lt;code&gt;deploy-pages&lt;/code&gt; の組み合わせです。&lt;code&gt;peaceiris/actions-gh-pages&lt;/code&gt; 自身も、まず公式の Actions を見るように書いています。&lt;/p&gt;
+&lt;p&gt;ブランチへ直接載せる方式は、公開ブランチの履歴や書き込み権限の扱いが別途必要です。無料プランで枠を節約したいだけなら、先に保持期間を短くし、他リポジトリの残りを消す方が、変更は小さくて済みます。どうしても成果物枠を使いたくないときに、検討する選択肢、という位置づけが自分にはしっくり来ました。&lt;/p&gt;
+&lt;h3&gt;手間と効果の比較&lt;/h3&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;やり方&lt;/th&gt;
+&lt;th&gt;手間&lt;/th&gt;
+&lt;th&gt;効果&lt;/th&gt;
+&lt;th&gt;向いている場面&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;アップロードの &lt;code&gt;retention-days&lt;/code&gt; を短くする&lt;/td&gt;
+&lt;td&gt;小さい&lt;/td&gt;
+&lt;td&gt;新しい成果物が早く消える。実行履歴は残せる&lt;/td&gt;
+&lt;td&gt;まずやる設定&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;リポジトリ設定の保持期間を短くする&lt;/td&gt;
+&lt;td&gt;小さい&lt;/td&gt;
+&lt;td&gt;これから作られる成果物とログに効く&lt;/td&gt;
+&lt;td&gt;実行履歴まで短くしてよいとき&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;不要なアップロードをやめる&lt;/td&gt;
+&lt;td&gt;中くらい&lt;/td&gt;
+&lt;td&gt;枠を増やす前に、入れる量を減らせる&lt;/td&gt;
+&lt;td&gt;大きなファイルを毎回預けているとき&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;定期削除ワークフロー&lt;/td&gt;
+&lt;td&gt;中くらい&lt;/td&gt;
+&lt;td&gt;そのリポジトリの古い成果物を自動で消せる&lt;/td&gt;
+&lt;td&gt;同じリポジトリで何度も成果物を作るとき&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;アカウント横断の削除スクリプト&lt;/td&gt;
+&lt;td&gt;一度の作業&lt;/td&gt;
+&lt;td&gt;個人アカウント配下をまとめて空けられる&lt;/td&gt;
+&lt;td&gt;今回のように、枠がすでに満杯のとき&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;gh-pages&lt;/code&gt; ブランチへ直接デプロイ&lt;/td&gt;
+&lt;td&gt;やや大きい&lt;/td&gt;
+&lt;td&gt;デプロイ経路では成果物枠を使わない&lt;/td&gt;
+&lt;td&gt;公式の成果物経由をやめてよいとき&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;無料プランで、公式の Pages デプロイを続けるなら、上の表では上から順に手を付けるのが無駄が少ないです。自分は、保持期間を 1 日にしたうえで、アカウント全体の残りをスクリプトで消し、反映を待って再実行する、という順にします。&lt;/p&gt;
+&lt;h2&gt;まとめ&lt;/h2&gt;
+&lt;p&gt;ビルドが通っているのに Pages デプロイが落ちるときは、記事そのものより先に、成果物の棚を見た方が早いです。無料プランの棚は 500 MB で、Packages と相部屋です。消したら 6〜12 時間待ってから再実行し、保持期間を短くして、次の満杯を防ぎます。&lt;/p&gt;
+&lt;p&gt;次にやることは3つです。改良版スクリプトで荷物を空けること、反映を待つこと、アップロード側の &lt;code&gt;retention-days&lt;/code&gt; と他リポジトリの残りを見直すことです。&lt;/p&gt;
+&lt;h2&gt;参考&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-actions&quot;&gt;GitHub Actions の課金&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/billing/concepts/product-billing/github-packages&quot;&gt;GitHub パッケージの課金&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/en/actions/reference/limits&quot;&gt;Actions limits&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/en/actions/concepts/billing-and-usage&quot;&gt;Billing and usage&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts&quot;&gt;ワークフローの成果物を削除する&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/actions/tutorials/store-and-share-data&quot;&gt;ワークフロー成果物を使ったデータの格納と共有&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository&quot;&gt;リポジトリの GitHub Actions 設定の管理&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages&quot;&gt;GitHub ページでのカスタム ワークフローの使用&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/rest/actions/artifacts&quot;&gt;GitHub Actions アーティファクトの REST API エンドポイント&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/ja/github-cli/github-cli/quickstart&quot;&gt;GitHub CLI のクイック スタート&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/en/github-cli/github-cli/authenticating-with-github-cli&quot;&gt;Authenticating with GitHub CLI&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://cli.github.com/manual/gh_auth_login&quot;&gt;gh auth login&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://cli.github.com/manual/gh_repo_list&quot;&gt;gh repo list&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/en/actions/tutorials/authenticate-with-github_token&quot;&gt;Use GITHUB_TOKEN for authentication in workflows&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.github.com/en/actions/concepts/security/github_token&quot;&gt;GITHUB_TOKEN&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://stackoverflow.com/questions/79668405/github-actions-artifact-storage-quota-has-been-hit-even-after-deleting-all-art&quot;&gt;GitHub Actions “Artifact storage quota has been hit” even after deleting all artifacts and workflow runs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/actions/upload-pages-artifact&quot;&gt;actions/upload-pages-artifact&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/peaceiris/actions-gh-pages&quot;&gt;peaceiris/actions-gh-pages&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://github.com/actions/upload-artifact/issues/307&quot;&gt;actions/upload-artifact#307&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ</title><link>https://tutttuwi.github.io/posts/2026-11-10_%E9%80%9A%E7%9F%A5%E5%9F%BA%E7%9B%A4%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-11-10_%E9%80%9A%E7%9F%A5%E5%9F%BA%E7%9B%A4%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3/</guid><description>アプリプッシュ、Web Push、SMS、メールを横断して扱う通知基盤を、受付・宛先判定・テンプレート・配信・結果管理に分けて設計する。案の比較と、推奨するキュー経由のイベント駆動構成を書く。</description><pubDate>Tue, 10 Nov 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;はじめに&lt;/h2&gt;
+&lt;p&gt;社内 SaaS や業務アプリに、利用者への通知を足したくなる場面は多いです。申請が承認された、障害が発生した、期限が近い、といった出来事を、使っている端末へ届けたくなります。&lt;/p&gt;
+&lt;p&gt;最初は各アプリから APNs やメール送信 API を直接叩きたくなるものです。件数が少なく、チャネルが1つなら、それで足りることもあります。ただチャネルが増え、「この人にはプッシュ、あの人にはメール」「夜間は送らない」「同じお知らせを二度送らない」が出てきた瞬間に、判定と履歴がアプリ側へ散らばっていきます。洗濯後の靴下と同じで、探せばあるのですが、もう一箇所には揃っていません。&lt;/p&gt;
+&lt;p&gt;この記事は、アプリへのプッシュ通知、ブラウザ PWA への Web Push、SMS、メールをまとめて扱う通知基盤を、スクラッチで作るときの設計検討です。自分の運用体験ではなく、公式仕様と一般的な分割の仕方から組み立てています。&lt;/p&gt;
+&lt;h2&gt;結論: 推奨アーキテクチャの全体像&lt;/h2&gt;
+&lt;p&gt;推奨は、業務アプリと通知基盤を分け、受付は同期 API、配信はキュー経由のイベント駆動にする構成です（後述の案C）。&lt;/p&gt;
+&lt;p&gt;レストランに近い分け方です。会計係が注文を受けて食券を渡すところまでが受付 API で、厨房が食券の列（キュー）を見ながら調理するのがワーカーです。客は窓口で料理の完成まで待たなくてよく、デザート担当が混んでいてもステーキは出せます。仕組みの本体も同じで、アプリが担うのは、「誰に、どのお知らせを、どの緊急度で」を渡すことまでです。基盤が担うのは、宛先の解決、チャネル選定、本文の生成、プロバイダへの配信、結果と履歴の管理です。&lt;/p&gt;
+&lt;p&gt;全体は次のように置きます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+  subgraph apps [業務アプリ]
+    SaaS[社内SaaS]
+    Native[ネイティブアプリ]
+    PWA[PWA / ブラウザ]
+  end
+
+  subgraph platform [通知基盤]
+    API[受付 API]
+    Resolve[宛先解決とチャネル選択]
+    Tpl[テンプレート管理]
+    Q[配信キュー]
+    WPush[プッシュワーカー]
+    WWeb[Web Push ワーカー]
+    WSMS[SMS ワーカー]
+    WMail[メールワーカー]
+    Hist[配信結果と履歴]
+    Pref[設定・同意・静音]
+  end
+
+  subgraph providers [配信プロバイダ]
+    APNs[APNs]
+    FCM[FCM]
+    WPushSvc[Web Push サービス]
+    SMS[SMS プロバイダ]
+    Mail[メール プロバイダ]
+  end
+
+  SaaS --&amp;gt; API
+  Native --&amp;gt; API
+  PWA --&amp;gt; API
+  API --&amp;gt; Resolve
+  Resolve --&amp;gt; Pref
+  Resolve --&amp;gt; Tpl
+  Tpl --&amp;gt; Q
+  Q --&amp;gt; WPush
+  Q --&amp;gt; WWeb
+  Q --&amp;gt; WSMS
+  Q --&amp;gt; WMail
+  WPush --&amp;gt; APNs
+  WPush --&amp;gt; FCM
+  WWeb --&amp;gt; WPushSvc
+  WSMS --&amp;gt; SMS
+  WMail --&amp;gt; Mail
+  WPush --&amp;gt; Hist
+  WWeb --&amp;gt; Hist
+  WSMS --&amp;gt; Hist
+  WMail --&amp;gt; Hist
+  APNs -.-&amp;gt; Hist
+  FCM -.-&amp;gt; Hist
+  SMS -.-&amp;gt; Hist
+  Mail -.-&amp;gt; Hist
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;点線は、プロバイダから戻る非同期の結果（トークン失効、バウンス、配信回報）です。受付 API は「受け取った」ことだけを同期で返し、実配信はキューの後ろで進めます。ここが案Cの芯です。&lt;/p&gt;
+&lt;h2&gt;通知基盤を構成する要素&lt;/h2&gt;
+&lt;p&gt;基盤を1つの大きな送信関数にまとめない方がよいです。責務ごとに分割すると、チャネル追加と障害切り分けが楽になります。&lt;/p&gt;
+&lt;h3&gt;通知リクエスト受付 API&lt;/h3&gt;
+&lt;p&gt;業務アプリが呼ぶ入口は、できるだけ薄くします。渡す情報の中心は次のとおりです。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;発行元アプリと、業務上の通知種別（例: &lt;code&gt;approval.granted&lt;/code&gt;）&lt;/li&gt;
+&lt;li&gt;宛先のユーザー ID、またはグループ・ロールのような解決可能な識別子&lt;/li&gt;
+&lt;li&gt;テンプレート ID と差し込み変数&lt;/li&gt;
+&lt;li&gt;緊急度（通常 / 緊急）&lt;/li&gt;
+&lt;li&gt;冪等キー&lt;/li&gt;
+&lt;li&gt;任意の希望チャネル。指定しても、最終判断は基盤側が持つ&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;冪等キーは、同じ注文番号で二度レジに通しても、料理は一皿だけ出すための番号です。受付 API は、同じキーが来たら新しい通知を増やさず、既存の受付を返します。&lt;/p&gt;
+&lt;p&gt;受付 API の同期応答は、受付 ID と状態（受け付けた / 重複のため既存件を返した）で足ります。プロバイダの到達確認まで待ちません。郵便受けに投函したことと、相手の家に届いたことは別です。APNs も Web Push も、受理と端末到達は別の話だからです。&lt;/p&gt;
+&lt;p&gt;Apple は APNs をベストエフォートと位置づけ、同一デバイストークンへの通知は再順序されることがある、と書いています。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;As a best-effort service, APNs may reorder notifications you send to the same device token.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns&quot;&gt;Sending notification requests to APNs&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;「送った」と「届いた」を同じ API 応答に混ぜない方が、アプリ側のタイムアウト設計も単純です。&lt;/p&gt;
+&lt;h3&gt;宛先解決とチャネル選択&lt;/h3&gt;
+&lt;p&gt;受付のあと、基盤は「このユーザーに、今、どのチャネルで送ってよいか」を決めます。同僚への連絡に近い判断です。日中ならチャット、出先ならメール、深夜の雑談は送らず、緊急のときだけ電話する。加えて、電話してほしくないと言われた相手にはかけません。判定に使う材料は次の4つです。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;ユーザー設定。チャネルごとの許可と、通知種別ごとの希望&lt;/li&gt;
+&lt;li&gt;同意とオプトアウト。特に SMS とメールは、端末の許可とは別に記録する&lt;/li&gt;
+&lt;li&gt;静音時間。通常の通知は延期し、緊急だけ通す、といった例外を種別で持つ&lt;/li&gt;
+&lt;li&gt;届く手段があるか。有効なデバイストークン、Web Push 購読、電話番号、メールアドレス&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;チャネル選択の流れは後述のフローチャートに置きます。業務アプリが「メールで送れ」と指定しても、オプトアウトや失効済みトークンがあれば送りません。希望はヒントであり、許可の最終判断ではありません。&lt;/p&gt;
+&lt;h3&gt;テンプレートとお知らせ内容の管理&lt;/h3&gt;
+&lt;p&gt;本文を各アプリのコードに埋め込むと、文言修正のたびにリリースが要ります。年賀状の文例と同じで、宛名や一言だけ差し替え、はがき用と手紙用で長さを変える方が楽です。基盤側でテンプレートを持ちます。差し込みが終わった本文を作る作業が、レンダリングです。&lt;/p&gt;
+&lt;p&gt;管理単位の目安は次のとおりです。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;テンプレート ID（通知種別と対応させる）&lt;/li&gt;
+&lt;li&gt;バージョン。公開中と下書きを分ける。配信時点のバージョンを履歴に残す&lt;/li&gt;
+&lt;li&gt;ロケール。ユーザー言語で本文を選ぶ。無いときはフォールバック言語を決めておく&lt;/li&gt;
+&lt;li&gt;チャネル別本文。プッシュは短く、メールは件名と本文、SMS はさらに短い、という制約がチャネルごとに違う&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Twilio の Messages リソースでは、送信本文は最大 1,600 文字で、SMS では 160 GSM-7 文字（または 70 UCS-2 文字）を超えるとセグメント分割され、セグメントごとに課金される、と書かれています。根拠は、2026年11月時点の公式ドキュメントです。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://www.twilio.com/docs/messaging/api/message-resource&quot;&gt;Messages resource（Twilio）&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;プッシュ側もサイズ上限があります。APNs の JSON ペイロードは圧縮してはならず、最大 4 KB（4096 バイト）です。VoIP 通知に限っては 5 KB（5120 バイト）まで、と Apple は書いています。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns&quot;&gt;Sending notification requests to APNs&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;FCM も HTTP v1 のエラー説明で、ほとんどのメッセージは 4096 バイト、トピック向けは 2048 バイト、と上限を示しています。キーと値の合計です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/error-codes&quot;&gt;FCM Error Codes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Web Push では、プッシュサービスは 4096 オクテット以下のペイロード本体を拒否してはならない、というのが RFC 8030 の記述です。RFC 8291 は、ヘッダ・パディング・AEAD の膨張を除くと平文は最大 3993 オクテット、と計算しています。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8030.html&quot;&gt;RFC 8030&lt;/a&gt; / &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8291.html&quot;&gt;RFC 8291&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;テンプレート側の工夫は、チャネルごとの文字数を先に抑えておくことです。差し込み変数はエスケープし、未指定の必須変数は送信前に失敗させます。レンダリング失敗の記録先は、プロバイダ障害とは別です。&lt;/p&gt;
+&lt;h3&gt;キューとチャネル別ワーカー&lt;/h3&gt;
+&lt;p&gt;レンダリングまで終わったら、チャネルごとのキューへジョブを投げます。先の厨房の例えどおり、メール担当の遅延でプッシュまで止まる状態は避けたいからです。ワーカーを分ける理由は、障害とレート制限の影響範囲を狭めるためで、ジョブに載せるのは、受付 ID、配信試行 ID、チャネル、宛先エンドポイントの参照、レンダリング済み本文、冪等キー、TTL や優先度です。ワーカーはプロバイダの idiom に合わせて送り、リトライ可能な失敗だけをキューに戻します。&lt;/p&gt;
+&lt;h3&gt;配信プロバイダ&lt;/h3&gt;
+&lt;p&gt;ワーカーの向こう側は、自前のプロトコル実装ではなく、既存の配信網です。2026年11月時点の公式情報に沿って、チャネルごとの前提だけ押さえます。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;アプリへのプッシュ（APNs / FCM）&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;iOS アプリ向けは APNs が正本です。デバイストークンは、利用者の名前ではなく、いまその端末へ届けるためのロッカー番号に近いものです。引っ越すと、古い番号では届かなくなります。プロバイダは HTTP/2 と TLS 1.2 以降で、開発なら &lt;code&gt;api.sandbox.push.apple.com:443&lt;/code&gt;、本番なら &lt;code&gt;api.push.apple.com:443&lt;/code&gt; へ POST します。パスは &lt;code&gt;/3/device/&amp;lt;device_token&amp;gt;&lt;/code&gt;。トークン認証では &lt;code&gt;authorization: bearer &amp;lt;provider_token&amp;gt;&lt;/code&gt; と、必須の &lt;code&gt;apns-topic&lt;/code&gt; を付けます。&lt;code&gt;apns-push-type&lt;/code&gt; は watchOS 6 以降で必須で、その他のプラットフォームでも推奨されています。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns&quot;&gt;Sending notification requests to APNs&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;トークン認証の JWT は ES256 で、&lt;code&gt;iat&lt;/code&gt; が現在から1時間を超えると、APNs の応答は &lt;code&gt;ExpiredProviderToken&lt;/code&gt;（403）です。案内としては、20分に1回より頻繁には更新せず、60分に1回は更新する、というものです。更新しすぎても、放置しすぎても拒否されるので、身分証明書としてはかなり気が気でありません。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns&quot;&gt;Establishing a token-based connection to APNs&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Android アプリ向けの正本は FCM HTTP v1 です。送信先は登録トークン、トピック、条件など。エンドポイントは &lt;code&gt;POST https://fcm.googleapis.com/v1/projects/{project_id}/messages:send&lt;/code&gt; で、認可はサービスアカウントから得た短命の OAuth 2.0 アクセストークン、スコープは &lt;code&gt;https://www.googleapis.com/auth/firebase.messaging&lt;/code&gt; です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/send/v1-api&quot;&gt;Send a message using FCM HTTP v1 API&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;2026年11月時点の FCM ドキュメントは、登録トークンから Firebase Installation ID（FID）への移行を進めつつ、当面は両方を扱う、と書いています。推奨されている運用は、サーバが FID（またはトークン）と更新時刻を保持し、無効応答が返ったら削除することです。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/manage-tokens&quot;&gt;Best practices for FCM registration management&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;FCM 経由で iOS へ送る構成も公式には存在します。その場合でも、端末側の許可と APNs トークンの寿命は残ります。基盤としては「FCM に全部任せる」か「APNs と FCM をチャネルワーカーで分ける」かを明示しておきたいところです。後者の方が、エラー理由の読み分けはしやすいです。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;ブラウザ PWA への Web Push&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;Web Push は、ブラウザの Push API、Service Worker、通知表示、そして IETF の配信プロトコルが組み合わさります。MDN は、購読結果の &lt;code&gt;PushSubscription&lt;/code&gt; にエンドポイントと暗号化キーが含まれ、エンドポイントは capability URL なので秘密として扱え、と書いています。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;The endpoint for the subscription is a unique capability URL: knowledge of the endpoint is all that is necessary to send a message to your application. The endpoint URL therefore needs to be kept secret, or other applications might be able to send push messages to your application.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/API/Push_API&quot;&gt;Push API - MDN&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;サーバからそのエンドポイントへ HTTP POST するときの枠組みが RFC 8030 です。TTL ヘッダは必須で、省略するとプッシュサービスは 400 を返します。Urgency は &lt;code&gt;very-low&lt;/code&gt; / &lt;code&gt;low&lt;/code&gt; / &lt;code&gt;normal&lt;/code&gt; / &lt;code&gt;high&lt;/code&gt;。Topic を付ければ、未達の同トピック通知を置き換えられます。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8030.html&quot;&gt;RFC 8030&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;ペイロードの暗号化は RFC 8291 です。内容符号化は &lt;code&gt;aes128gcm&lt;/code&gt; で、P-256 上の ECDH と認証用シークレットから鍵を導出します。VAPID（RFC 8292）は、宅配便の受付で身分証明書を見せて、「この購読はうちのサーバだけが使ってよい」と制限する仕組みに近いです。アプリケーションサーバが自分をプッシュサービスへ名乗り、購読を特定のサーバに制限します。署名は P-256 上の ES256。JWT の &lt;code&gt;aud&lt;/code&gt; はプッシュリソース URL の origin、&lt;code&gt;exp&lt;/code&gt; はリクエストから 24 時間を超えてはなりません。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8291.html&quot;&gt;RFC 8291&lt;/a&gt; / &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8292.html&quot;&gt;RFC 8292&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Safari / iOS の条件は、チャネル設計に直結します。2026年11月時点の Apple 公式ドキュメントは、Home Screen web apps については iOS 16.4 以降、macOS のウェブページについては Safari 16 かつ macOS 13 以降、と書いています。Apple Developer Program への加入は不要です。許可要求は、ユーザーのジェスチャ直後です。Safari は不可視のプッシュをサポートせず、Service Worker が受け取ったらすぐ通知を出さなければ、許可を取り消します。&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;Safari doesn&apos;t support invisible push notifications. Present push notifications to the user immediately after your service worker receives them. If you don&apos;t, Safari revokes the push notification permission for your site.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers&quot;&gt;Sending web push notifications in web apps and browsers&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;WebKit の記事は、iOS / iPadOS 16.4 で Home Screen web apps に Web Push が入り、macOS では Safari 16.1（macOS Ventura）で同じ標準ベースの Web Push が加わった、と説明しています。iOS 側はホーム画面に追加したウェブアプリからの、ユーザー操作に応じた許可要求が前提です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/&quot;&gt;Web Push for Web Apps on iOS and iPadOS（WebKit）&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;:::caution
+社内 PWA を「ブラウザのタブのまま」使っている利用者には、iOS では Web Push が届かない前提です。2026年11月時点の公式案内は、ホーム画面への追加を条件にしています。代替チャネル（メールやアプリプッシュ）を残します。
+:::&lt;/p&gt;
+&lt;p&gt;Apple の Web Push 向けエラーでは、成功は 201、トークン期限切れは 410、ペイロード過大は 413、同一宛先への過多は 429 です。JWT は1時間に1回より頻繁には更新しない、という記述もあります。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers&quot;&gt;Sending web push notifications in web apps and browsers&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;SMS / メール&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;SMS とメールは、プッシュと違い、電話番号やメールアドレスさえあれば、端末のプッシュ許可なしに届く点が違います。その分、同意・オプトアウト・配信停止の扱いが基盤の中心です。代表例として、公式ドキュメントが厚いものを挙げます。プロバイダ選定そのものを勧める趣旨ではありません。&lt;/p&gt;
+&lt;p&gt;メールの例が Amazon SES です。使えるのは、コンソール、SMTP、API のいずれかです。複数宛先を1通にまとめた呼び出しが失敗すると、誰にも届かないため、1宛先ずつ送る方がよい、と AWS は書いています。バウンス、苦情、配信などはイベントとして監視でき、フィードバック通知やイベント公開で SNS などへ出せる仕組みです。ハードバウンスや苦情が多いと、送信能力そのものに影響します。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.aws.amazon.com/ses/latest/dg/send-email.html&quot;&gt;Set up email sending with Amazon SES&lt;/a&gt; / &lt;a href=&quot;https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html&quot;&gt;Monitoring your Amazon SES sending activity&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;SMS の例が Twilio と Amazon SNS です。Twilio は &lt;code&gt;POST https://api.twilio.com/2010-04-01/Accounts/{AccountSid}/Messages.json&lt;/code&gt; でメッセージを作り、&lt;code&gt;StatusCallback&lt;/code&gt; で &lt;code&gt;queued&lt;/code&gt; から &lt;code&gt;delivered&lt;/code&gt; / &lt;code&gt;undelivered&lt;/code&gt; などへ進む状態を受け取れます。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://www.twilio.com/docs/messaging/api/message-resource&quot;&gt;Messages resource（Twilio）&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Amazon SNS は SMS、メール、モバイルプッシュを扱う A2P の入り口です。2026年11月時点の SNS ドキュメントは、SMS 配信を AWS End User Messaging SMS と連携する形に更新されており、発信元 ID の設定や課金はその側で扱う、と書いています。オプトアウトリストも、この系統の機能として案内されています。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.aws.amazon.com/sns/latest/dg/sns-user-notifications.html&quot;&gt;Using Amazon SNS for application-to-person messaging&lt;/a&gt; / &lt;a href=&quot;https://docs.aws.amazon.com/sns/latest/dg/sns-mobile-phone-number-as-subscriber.html&quot;&gt;Mobile text messaging with Amazon SNS&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;社内通知でも、SMS とメールの同意記録の置き場は基盤です。国や契約ごとの法規制の解釈は、この記事では扱いません。設計としては「送ってよい根拠が残っているか」を配信前に必ず見る、という位置づけにします。&lt;/p&gt;
+&lt;h3&gt;配信結果、リトライ、失敗の扱い&lt;/h3&gt;
+&lt;p&gt;ワーカーは、プロバイダ応答を試行履歴に残します。分けるのは、成功、リトライ可能、永続失敗の3つです。&lt;/p&gt;
+&lt;p&gt;留守の家のインターホンに近い対応です。応答がなければ少し待ってからやり直し、待ち時間は 1分、2分、4分と伸ばします。これが指数バックオフです。一方、建物が取り壊されていれば、何度押しても届きません。無効トークンへの再送は、こちらに当たります。&lt;/p&gt;
+&lt;p&gt;APNs では、200 が成功、410 はトークンがそのトピックで無効、429 は同一デバイストークンへの要求過多です。Apple は、5XX は15分後にバックオフ付きで再試行してよい、一方 &lt;code&gt;BadDeviceToken&lt;/code&gt;、&lt;code&gt;DeviceTokenNotForTopic&lt;/code&gt;、&lt;code&gt;Forbidden&lt;/code&gt;、&lt;code&gt;ExpiredToken&lt;/code&gt;、&lt;code&gt;Unregistered&lt;/code&gt;、&lt;code&gt;PayloadTooLarge&lt;/code&gt; は再送しない、と書いています。&lt;code&gt;TooManyRequests&lt;/code&gt; は、遅延しての再試行です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns&quot;&gt;Handling notification responses from APNs&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;FCM HTTP v1 では、&lt;code&gt;UNREGISTERED&lt;/code&gt;（HTTP 404）は登録が無効なので削除対象です。&lt;code&gt;INVALID_ARGUMENT&lt;/code&gt;（HTTP 400）はペイロード不正のこともあり、ペイロードが正しいときだけ登録削除の合図になります。&lt;code&gt;QUOTA_EXCEEDED&lt;/code&gt;（429）と &lt;code&gt;UNAVAILABLE&lt;/code&gt;（503）は、Retry-After と指数バックオフで再試行します。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/manage-tokens&quot;&gt;Best practices for FCM registration management&lt;/a&gt; / &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/error-codes&quot;&gt;FCM Error Codes&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;メールは、ハードバウンスと苦情を抑制リストへ入れ、同じ宛先へ再送しません。SMS は &lt;code&gt;undelivered&lt;/code&gt; やキャリア拒否を履歴に残し、原因が番号自体ならエンドポイントを止めます。&lt;/p&gt;
+&lt;p&gt;オフライン時の保持は、チャネルごとの違いです。APNs は &lt;code&gt;apns-expiration&lt;/code&gt; に応じて最大30日以下ストアし、同一バンドル ID については基本的に1件だけ残す、と書いています。Web Push は TTL で保持期間を提案し、サービス側がそれより短い TTL を返してもよい、という点も公式の説明です。この差は、テンプレートや緊急度の設計へ反映します。&lt;/p&gt;
+&lt;h2&gt;通知1件が届くまでの流れ&lt;/h2&gt;
+&lt;p&gt;受付から到達までの同期・非同期の境目は、次のシーケンスです。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;sequenceDiagram
+  participant App as 業務アプリ
+  participant API as 受付 API
+  participant Pref as 設定と同意
+  participant Tpl as テンプレート
+  participant Q as 配信キュー
+  participant W as チャネルワーカー
+  participant P as プロバイダ
+  participant U as 利用者の端末
+
+  App-&amp;gt;&amp;gt;API: 通知リクエスト（冪等キー付き）
+  API-&amp;gt;&amp;gt;API: 冪等キーを確認
+  alt 既存の受付と同一
+    API--&amp;gt;&amp;gt;App: 既存の受付 ID
+  else 新規
+    API-&amp;gt;&amp;gt;Pref: 宛先解決、同意、静音、チャネル選定
+    Pref--&amp;gt;&amp;gt;API: 配信対象チャネル
+    alt 送れるチャネルがない
+      API-&amp;gt;&amp;gt;API: 履歴に記録して終了
+      API--&amp;gt;&amp;gt;App: 受付 ID（対象なし）
+    else 対象あり
+      API-&amp;gt;&amp;gt;Tpl: チャネル別に本文を生成
+      Tpl--&amp;gt;&amp;gt;API: レンダリング結果
+      API-&amp;gt;&amp;gt;Q: チャネル別ジョブを投入
+      API--&amp;gt;&amp;gt;App: 受付 ID（受け付け済み）
+      Q-&amp;gt;&amp;gt;W: ジョブを渡す
+      W-&amp;gt;&amp;gt;P: 配信リクエスト
+      P--&amp;gt;&amp;gt;W: 受理またはエラー
+      W-&amp;gt;&amp;gt;W: 試行履歴を更新
+      alt リトライ可能
+        W-&amp;gt;&amp;gt;Q: 遅延して戻す
+      else トークン失効や永続失敗
+        W-&amp;gt;&amp;gt;Pref: エンドポイントを無効化
+      end
+      P--&amp;gt;&amp;gt;U: 端末へ配信（ベストエフォート）
+      P--&amp;gt;&amp;gt;W: バウンスや配信回報（非同期）
+    end
+  end
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;アプリが見るのは受付完了までです。到達率や失敗理由を見たいときは、受付 ID で履歴を問い合わせます。食券を持っていれば、厨房の進み具合をあとから見られる、という分け方です。&lt;/p&gt;
+&lt;h2&gt;どのユーザーにどのチャネルで送ってよいか&lt;/h2&gt;
+&lt;p&gt;判定は「種別 → 個人設定 → 同意 → 静音 → エンドポイントの生死」の順で固定すると、説明しやすいです。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TD
+  start[通知リクエスト] --&amp;gt; resolve[ユーザーと通知種別を解決]
+  resolve --&amp;gt; consent{同意があり&amp;lt;br/&amp;gt;オプトアウトされていないか}
+  consent --&amp;gt;|いいえ| drop[送信せず履歴に残す]
+  consent --&amp;gt;|はい| quiet{静音時間中で&amp;lt;br/&amp;gt;通常優先度か}
+  quiet --&amp;gt;|はい| defer[静音終了まで延期]
+  defer --&amp;gt; quiet
+  quiet --&amp;gt;|いいえ| loop[候補チャネルを順に見る]
+  loop --&amp;gt; pref{そのチャネルは&amp;lt;br/&amp;gt;許可されているか}
+  pref --&amp;gt;|いいえ| next[次のチャネル]
+  pref --&amp;gt;|はい| ep{有効なエンドポイントが&amp;lt;br/&amp;gt;あるか}
+  ep --&amp;gt;|いいえ| next
+  ep --&amp;gt;|はい| enq[そのチャネルのキューへ]
+  next --&amp;gt; more{まだ候補があるか}
+  more --&amp;gt;|はい| loop
+  more --&amp;gt;|いいえ| any{1件以上enqueueしたか}
+  enq --&amp;gt; any
+  any --&amp;gt;|はい| done[受付完了]
+  any --&amp;gt;|いいえ| fallback{フォールバックチャネルを&amp;lt;br/&amp;gt;試すか}
+  fallback --&amp;gt;|はい| loop
+  fallback --&amp;gt;|いいえ| drop
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;フォールバックは、たとえば「プッシュが無ければメール」のように種別に定義します。全部の種別に同じフォールバックを適用すると、静音の意味が消えるのが難点です。緊急の障害連絡と、お知らせ枠の更新では、通してよいチャネルが違います。&lt;/p&gt;
+&lt;p&gt;データモデルの骨格は次のとおりです。テーブル名は例であり、実装の正規化の深さは規模に合わせて構いません。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;erDiagram
+  USERS ||--o{ DEVICE_ENDPOINTS : has
+  USERS ||--o{ CHANNEL_PREFERENCES : sets
+  USERS ||--o{ CONSENTS : grants
+  USERS ||--o{ QUIET_HOURS : defines
+  USERS ||--o{ NOTIFICATION_REQUESTS : receives
+  NOTIFICATION_CATEGORIES ||--o{ CHANNEL_PREFERENCES : scopes
+  NOTIFICATION_CATEGORIES ||--o{ TEMPLATES : uses
+  TEMPLATES ||--o{ TEMPLATE_VERSIONS : versions
+  TEMPLATE_VERSIONS ||--o{ TEMPLATE_BODIES : localizes
+  NOTIFICATION_REQUESTS ||--o{ DELIVERY_ATTEMPTS : tracks
+  DEVICE_ENDPOINTS ||--o{ DELIVERY_ATTEMPTS : targets
+  TEMPLATE_VERSIONS ||--o{ NOTIFICATION_REQUESTS : renders
+
+  USERS {
+    string user_id PK
+    string locale
+    string email
+    string phone_e164
+    string timezone
+  }
+
+  DEVICE_ENDPOINTS {
+    string endpoint_id PK
+    string user_id FK
+    string channel
+    string app_id
+    text address
+    string platform
+    string status
+    datetime last_seen_at
+  }
+
+  CHANNEL_PREFERENCES {
+    string pref_id PK
+    string user_id FK
+    string category_id FK
+    string channel
+    boolean allowed
+  }
+
+  CONSENTS {
+    string consent_id PK
+    string user_id FK
+    string channel
+    string purpose
+    string status
+    datetime recorded_at
+  }
+
+  QUIET_HOURS {
+    string quiet_id PK
+    string user_id FK
+    time start_local
+    time end_local
+    boolean allow_urgent
+  }
+
+  NOTIFICATION_CATEGORIES {
+    string category_id PK
+    string fallback_channel
+    boolean allow_during_quiet_if_urgent
+  }
+
+  TEMPLATES {
+    string template_id PK
+    string category_id FK
+  }
+
+  TEMPLATE_VERSIONS {
+    string version_id PK
+    string template_id FK
+    int version_no
+    string status
+  }
+
+  TEMPLATE_BODIES {
+    string body_id PK
+    string version_id FK
+    string locale
+    string channel
+    string subject
+    text body
+  }
+
+  NOTIFICATION_REQUESTS {
+    string request_id PK
+    string idempotency_key UK
+    string user_id FK
+    string version_id FK
+    string urgency
+    string status
+    datetime accepted_at
+  }
+
+  DELIVERY_ATTEMPTS {
+    string attempt_id PK
+    string request_id FK
+    string endpoint_id FK
+    string channel
+    string state
+    string provider_message_id
+    text error_code
+    int try_count
+    datetime sent_at
+  }
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;&lt;code&gt;DEVICE_ENDPOINTS.address&lt;/code&gt; には、APNs デバイストークン、FCM の登録トークンまたは FID、Web Push のエンドポイントと暗号鍵、電話番号、メールアドレスが入ります。Web Push のエンドポイントは秘密情報です。チャネルとアドレスの組で一意にし、失効したら &lt;code&gt;status&lt;/code&gt; を無効にします。削除せず残すと、後から「なぜ届かなくなったか」を追えます。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;CONSENTS&lt;/code&gt; と &lt;code&gt;CHANNEL_PREFERENCES&lt;/code&gt; は分けた方がよいです。前者は「送ってよいか」の根拠、後者は「どのチャネルを好むか」です。雑誌の購読停止と、単に机の上からどけるのとでは、残すべき記録が違います。SMS を設定画面でオフにすることと、配信停止を申し出ることでも、同じ差があります。&lt;/p&gt;
+&lt;p&gt;静音時間は、スマートフォンの「おやすみモード」に近いものです。通常のお知らせは止め、緊急だけ通す、といった例外を種別で持ちます。判定の基準は、ユーザーのタイムゾーンです。基盤のサーバ時刻だけで切ると、海外出張や拠点違いで誤ります。延期ジョブは、静音終了時刻を指定してキューに戻す運用です。その間にオプトアウトされたら、再開時に再判定します。&lt;/p&gt;
+&lt;h2&gt;アーキテクチャ案の比較&lt;/h2&gt;
+&lt;p&gt;同じ問題に対して、置き方は少なくとも4つです。自分の設計検討では案Cを推奨します。ただし規模と「自前でどこまで持つか」で、案Dが先に妥当なこともあります。&lt;/p&gt;
+&lt;p&gt;身近な郵便に例えると、次のような違いです。案Aは部署ごとに郵便を出し、台帳も別々に持つやり方。案Bは共通の窓口にまとめたものの、手紙が相手のポストに入るまで窓口の前で待ち続けるやり方。案Cは窓口で受付票だけをもらい、配達は後ろの作業場で進めるやり方。案Dは、配達そのものを専門の業者（Novu のような製品）に任せるやり方です。表の中身は、この違いを観点ごとに並べています。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;観点&lt;/th&gt;
+&lt;th&gt;案A: 各アプリに直接実装&lt;/th&gt;
+&lt;th&gt;案B: 共通通知サービスの同期 API&lt;/th&gt;
+&lt;th&gt;案C: キュー経由のイベント駆動（推奨）&lt;/th&gt;
+&lt;th&gt;案D: SaaS / OSS の通知基盤を使う&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;概要&lt;/td&gt;
+&lt;td&gt;各アプリが APNs / FCM / メールなどを直接呼ぶ&lt;/td&gt;
+&lt;td&gt;共通サービスを置き、呼出し側は応答で配信完了まで待つ&lt;/td&gt;
+&lt;td&gt;共通の受付 API と、チャネル別キュー・ワーカーに分ける&lt;/td&gt;
+&lt;td&gt;Novu のような通知基盤をクラウド利用、またはセルフホストする&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;向く場面&lt;/td&gt;
+&lt;td&gt;アプリが1つ、チャネルが1つ、失敗処理が単純&lt;/td&gt;
+&lt;td&gt;チャネルはまとめたいが、件数が少なく待ち時間が許容できる&lt;/td&gt;
+&lt;td&gt;複数アプリ・複数チャネル、再試行と履歴が必要&lt;/td&gt;
+&lt;td&gt;自前実装より、既存のワークフローとプロバイダ接続を先行させたい&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;強み&lt;/td&gt;
+&lt;td&gt;構成が小さく、初期は早い&lt;/td&gt;
+&lt;td&gt;呼び出し側の流れが一本に見える&lt;/td&gt;
+&lt;td&gt;受付と配信を分離できる。障害とレート制限をチャネル単位で隔離できる&lt;/td&gt;
+&lt;td&gt;ワークフロー、購読者、チャネル、プロバイダ接続といった概念が既にある&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;弱み&lt;/td&gt;
+&lt;td&gt;設定・同意・履歴がアプリごとに分かれる。チャネル追加のたびに再実装になる&lt;/td&gt;
+&lt;td&gt;プロバイダ遅延が API の待ち時間になる。リトライと重複排除が呼び出し側に漏れやすい&lt;/td&gt;
+&lt;td&gt;基盤自体の運用（キュー、ワーカー、スキーマ）が増える&lt;/td&gt;
+&lt;td&gt;製品のモデルに寄せることになる。セルフホストなら構成要素の運用も残る&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;設定と履歴&lt;/td&gt;
+&lt;td&gt;横断しにくい&lt;/td&gt;
+&lt;td&gt;共通化できるが、同期の境界が太い&lt;/td&gt;
+&lt;td&gt;共通化しやすく、試行単位の履歴を残しやすい&lt;/td&gt;
+&lt;td&gt;製品の購読者・設定・ログに乗せる。足りない項目は自前で足す&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;障害の範囲&lt;/td&gt;
+&lt;td&gt;そのアプリの送信処理に閉じる&lt;/td&gt;
+&lt;td&gt;サービス全体の同期処理が止まりやすい&lt;/td&gt;
+&lt;td&gt;ワーカー単位に閉じやすい&lt;/td&gt;
+&lt;td&gt;利用サービス、またはセルフホストしたコンポーネントの範囲&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;案Aは、試作や単一チャネルなら妥当です。最初から捨てる必要はありません。ただし「次のアプリでも同じ通知を出す」が分かった時点で、設定と履歴の置き場を先に外へ出します。&lt;/p&gt;
+&lt;p&gt;案Bは、見た目は案Cに近いです。違うのは、受付の HTTP 応答の中でプロバイダ呼び出しまで終える点です。APNs のコネクション再利用や、SES の同期 API、Twilio の受付までは待ってもよいように見えます。ただ、トークン失効の後処理、429 のバックオフ、メールのバウンスはもともと非同期です。同期 API の中にリトライを積むと、タイムアウトと二重送信が同時に起きます。窓口の前で立ち尽くす時間が、先に障害になりかねません。&lt;/p&gt;
+&lt;p&gt;案Cは、同期の範囲を「妥当性検証、冪等、チャネル決定、enqueue」までに切ります。プロバイダ固有の事情はワーカーに閉じ、社内向けでも、障害連絡がメール遅延に巻き込まれない、という切り方が効きます。&lt;/p&gt;
+&lt;p&gt;案Dの代表として、公式ドキュメントを確認したのが Novu です。Novu は in-app、メール、SMS、プッシュ、チャットを、ワークフローとトリガー、購読者、チャネル、プロバイダ連携で扱う、と説明されています。アプリケーションが API にイベントを送り、購読者を解決してステップを実行し、連携先または Inbox コンポーネントへ届ける流れです。ステップ失敗時は、それ以前のステップをやり直さずに再試行する、とされています。セルフホストの構成要素として案内されているのは、API、Worker、WebSocket、Dashboard に加え、MongoDB、Redis（キュー用は AOF 推奨）、オブジェクトストレージです。クラウド版とコミュニティ版で使える機能に差がある点は、公式が見比べ用のページを用意しています。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://docs.novu.co/platform/how-novu-works&quot;&gt;How Novu Works&lt;/a&gt; / &lt;a href=&quot;https://docs.novu.co/community/self-hosting-novu/overview&quot;&gt;Self-Host Novu&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;案Dを選んでも、この記事で書いた責務の線引きは残ります。どこに持つかは、業務イベントの意味、冪等キー、社内の同意記録、静音の例外について、自分たちで決める話です。逆に、案Cで始めたあとに配信ワーカーだけ製品へ寄せる、という進め方もできます。中心は「受付と配信を分け、設定と履歴を一箇所に持つ」ことです。&lt;/p&gt;
+&lt;h2&gt;システム分担&lt;/h2&gt;
+&lt;p&gt;線を引かないまま作ると、アプリ側がテンプレートを持ち、基盤側が宛先の業務意味を解釈する、といったねじれが起きます。推奨する分担は次のとおりです。&lt;/p&gt;
+&lt;p&gt;業務アプリ側が持つもの:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;出来事が通知対象かどうか、という業務判断&lt;/li&gt;
+&lt;li&gt;業務上の宛先（申請者、承認者、その部署のメンバー）。ユーザー ID までの解決はアプリまたは ID 基盤&lt;/li&gt;
+&lt;li&gt;テンプレート ID と差し込み変数の値。変数の意味はアプリが知っている&lt;/li&gt;
+&lt;li&gt;緊急度と冪等キー。同じ承認イベントを二度処理してもキーが同じになるようにする&lt;/li&gt;
+&lt;li&gt;端末での許可要求と、トークン・購読情報の登録。プッシュ許可ダイアログは各クライアントの仕事です&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;通知基盤側が持つもの:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;ユーザー ID からエンドポイントへの解決&lt;/li&gt;
+&lt;li&gt;設定、同意、オプトアウト、静音時間の適用&lt;/li&gt;
+&lt;li&gt;テンプレートの版管理、多言語、チャネル別本文、レンダリング&lt;/li&gt;
+&lt;li&gt;キュー、ワーカー、プロバイダ認証情報、レート制限&lt;/li&gt;
+&lt;li&gt;配信試行の履歴、リトライ、失効したトークンの無効化、抑制リスト&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;クライアント（ネイティブアプリ、PWA）は、許可が取れたらエンドポイントを基盤へ登録し、更新と削除も同じ経路で送ります。FCM の公式案内で推奨されているのは、サーバが登録とタイムスタンプを保持し、起動のたびに最新を上げるやり方です。Android では 270 日間非接続の登録を期限切れとして収集する、一方 iOS では下位のプッシュサービスに同等の 270 日ルールは無い、とも書かれています。2026年11月時点の記述です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/manage-tokens&quot;&gt;Best practices for FCM registration management&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;ID 基盤（社員マスタや IdP）は、メールアドレスや在職状態の正本になり得ます。通知基盤はそれをコピーして持ち、退職やアドレス変更を取り込み、配信前に無効な利用者へ送らないようにします。在職状態の正本の置き場は、通知基盤だけにはしません。&lt;/p&gt;
+&lt;p&gt;プロバイダアカウント（APNs キー、FCM サービスアカウント、SMS / メールの認証情報）は基盤の管轄です。アプリごとにキーを持つと、ローテーションと監査が壊れます。&lt;/p&gt;
+&lt;h2&gt;運用で詰まりやすいところ&lt;/h2&gt;
+&lt;p&gt;設計より先に決めたいのは、運用で壊れやすい点です。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;冪等キーと重複送信&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;受付 API は、同じ冪等キーのリクエストを同じ受付として返します。キーの範囲は、発行元アプリと通知種別を含めて一意です。リトライはアプリだけでなく、キューの at-least-once 配信でも起きます。ワーカー側の確認対象は、受付 ID とチャネルとエンドポイントの組で、「すでに受理済みのプロバイダメッセージがあるか」です。&lt;/p&gt;
+&lt;p&gt;プッシュには、重複をある程度畳む仕組みもあります。APNs の &lt;code&gt;apns-collapse-id&lt;/code&gt; は 64 バイト以下で、同じ値の通知をまとめるために使います。Web Push の Topic は最大 32 文字（URL / filename-safe な Base64）です。ただしこれは未達分の置き換えであり、冪等キーの代替にはしません。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;レート制限&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;制限は少なくとも3段あります。基盤がユーザーや種別ごとにかける上限、プロバイダが返す 429 / &lt;code&gt;QUOTA_EXCEEDED&lt;/code&gt;、チャネル固有の同時接続やストリーム数です。Apple は同一デバイストークンへの過多を 429 &lt;code&gt;TooManyRequests&lt;/code&gt; とし、Web Push でも同一宛先への応答待ちリクエストを抑えよ、と書いています。FCM は対象ごとのクォータ超過に指数バックオフ（初期待ちの目安として1分）を案内しています。単一デバイス向けの具体的な通数上限は、この記事では未確認です。&lt;/p&gt;
+&lt;p&gt;ワーカーは、チャネル全体を止めるのではなく、対象トークンや宛先ごとに遅延します。バーストを一接続に集中させない、という APNs の案内は、接続プールの設計にも効く内容です。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;トークン失効&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;無効になったトークンへ送り続けると、失敗が増え、統計も歪みます。引っ越し済みの住所へ郵便を出し続けるようなものです。APNs の 410 &lt;code&gt;Unregistered&lt;/code&gt; / &lt;code&gt;ExpiredToken&lt;/code&gt;、400 &lt;code&gt;BadDeviceToken&lt;/code&gt;、FCM の &lt;code&gt;UNREGISTERED&lt;/code&gt;、Web Push の 410 を受けたら、そのエンドポイントは無効化の対象です。付け直しは、クライアントが新しいトークンを上げてきたときだけ、同じユーザーに対して行います。&lt;/p&gt;
+&lt;p&gt;Web Push 側の変化は、&lt;code&gt;pushsubscriptionchange&lt;/code&gt; による購読の入れ替わりです。MDN も、失効や有効期限が近いときにこのイベントが起きる、と書いています。用意したいのは、PWA 側から新しい購読を基盤へ送る経路です。&lt;/p&gt;
+&lt;p&gt;出典: &lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/API/Push_API&quot;&gt;Push API - MDN&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;送信履歴&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;履歴は、受付1件と、チャネルごとの試行を分けて残します。残す項目の中心は、受付時刻、テンプレートのバージョン、選んだチャネル、プロバイダのメッセージ ID、応答コード、最終状態です。本文そのものを長く保管するかは、個人情報と保管期間の方針で決めます。少なくとも「どの版の、どのチャネル向け本文を使ったか」は追えるようにします。&lt;/p&gt;
+&lt;p&gt;メールのオープンやクリック、SMS の &lt;code&gt;delivered&lt;/code&gt; は、プッシュの「受理」より後ろの信号です。ダッシュボードで同じ「到達」という言葉に混ぜない方がよいです。社内向けでも、障害連絡が届いていなかった切り分けには、この差が要ります。&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;そのほか&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;APNs は同一デバイスへ、オフライン時にバンドル ID あたり原則1件しか残しません。連続した更新通知は、collapse か、最新だけ意味がある設計にします。Safari 向け Web Push は不可視プッシュが使えないので、サイレント同期用途には使いません。SES のレンダリング失敗や拒否は、送信ワーカーのリトライ対象から外します。&lt;/p&gt;
+&lt;h2&gt;どこから作るか&lt;/h2&gt;
+&lt;p&gt;全部を一度に作らなくても大丈夫です。最初から全チャネルを揃えると、最初の通知より先に、設計書だけが厚くなりがちです。自分の設計検討では、次の順が負荷に対して釣り合います。&lt;/p&gt;
+&lt;p&gt;最初に、受付 API、冪等キー、ユーザーとエンドポイント、試行履歴を置きます。チャネルはメールかプッシュの1本でよいです。次に設定、同意、静音、チャネル選択を入れます。そのあと移すのは、テンプレートの版とロケール、チャネル別本文です。最後に SMS や Web Push をワーカーとして足します。&lt;/p&gt;
+&lt;p&gt;案Aで始まっているなら、まず履歴と冪等だけでも共通サービスへ出すと、あとから案Cへ運びやすいです。最初から案Dの製品を置くなら、業務アプリが渡すペイロードと、社内の同意・静音をどこに持つかだけは、導入前に決めておきます。&lt;/p&gt;
+&lt;p&gt;覚えておくなら、この3点で足ります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;アプリは出来事を渡し、基盤がチャネルと本文と配信を持つ&lt;/li&gt;
+&lt;li&gt;受付は同期、配信はキュー。到達は履歴で追う&lt;/li&gt;
+&lt;li&gt;送ってよいかの根拠（設定、同意、オプトアウト、静音、有効な宛先）を、送信の直前にもう一度見る&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;仕様の細部は変わります。実装前に、末尾の公式ドキュメントをその時点の版で読み直してください。&lt;/p&gt;
+&lt;h2&gt;参考&lt;/h2&gt;
+&lt;p&gt;いずれも、執筆時点（2026年11月）に開いて内容を確認したページです。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns&quot;&gt;Sending notification requests to APNs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns&quot;&gt;Establishing a token-based connection to APNs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns&quot;&gt;Handling notification responses from APNs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers&quot;&gt;Sending web push notifications in web apps and browsers&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/&quot;&gt;Web Push for Web Apps on iOS and iPadOS（WebKit）&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/send/v1-api&quot;&gt;Send a message using FCM HTTP v1 API&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/manage-tokens&quot;&gt;Best practices for FCM registration management&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://firebase.google.com/docs/cloud-messaging/error-codes&quot;&gt;FCM Error Codes&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/API/Push_API&quot;&gt;Push API（MDN）&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8030.html&quot;&gt;RFC 8030: Generic Event Delivery Using HTTP Push&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8291.html&quot;&gt;RFC 8291: Message Encryption for Web Push&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc8292.html&quot;&gt;RFC 8292: Voluntary Application Server Identification (VAPID) for Web Push&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.aws.amazon.com/ses/latest/dg/send-email.html&quot;&gt;Set up email sending with Amazon SES&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html&quot;&gt;Monitoring your Amazon SES sending activity&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.aws.amazon.com/sns/latest/dg/sns-user-notifications.html&quot;&gt;Using Amazon SNS for application-to-person messaging&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.aws.amazon.com/sns/latest/dg/sns-mobile-phone-number-as-subscriber.html&quot;&gt;Mobile text messaging with Amazon SNS&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://www.twilio.com/docs/messaging/api/message-resource&quot;&gt;Messages resource（Twilio）&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.novu.co/platform/how-novu-works&quot;&gt;How Novu Works&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://docs.novu.co/community/self-hosting-novu/overview&quot;&gt;Self-Host Novu&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>Open Ralph Wiggum を読んでわかったこと — 外側の while ループでエージェントを回す</title><link>https://tutttuwi.github.io/posts/2026-08-11_open-ralph-wiggum/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-08-11_open-ralph-wiggum/</guid><description>Open Ralph Wiggum（ralph CLI）の仕組みを整理した。賢いプランナーではなく、同じプロンプトの反復・完了タグ監視・Git を記憶にしたハーネス。</description><pubDate>Tue, 11 Aug 2026 00:00:00 GMT</pubDate><content:encoded>&lt;p&gt;&lt;a href=&quot;https://github.com/Th0rgal/open-ralph-wiggum&quot;&gt;Open Ralph Wiggum&lt;/a&gt; は、Claude Code / Codex / Copilot CLI / Cursor Agent / Qwen Code / OpenCode を外側のループで回す CLI（&lt;code&gt;ralph&lt;/code&gt;）だ。Geoffrey Huntley の &lt;a href=&quot;https://ghuntley.com/ralph/&quot;&gt;Ralph Wiggum technique&lt;/a&gt; を実装したもので、README を読んだあとソース側の流れも追って、自分用に整理した。&lt;/p&gt;
 &lt;p&gt;一言でいうと、Ralph は「賢いプランナー」ではない。&lt;strong&gt;外側の while ループ + 完了タグ監視 + リポジトリ状態を記憶にするハーネス&lt;/strong&gt;だ。&lt;/p&gt;
 &lt;pre&gt;&lt;code&gt;# 本質はこれ
 while true; do
@@ -6893,68 +7679,6 @@ flutter --version
 &lt;li&gt;&lt;a href=&quot;https://github.com/flutter/flutter/issues/163984&quot;&gt;https://github.com/flutter/flutter/issues/163984&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a href=&quot;https://speakerdeck.com/chigichan24/a-day-hot-reload-was-not-working&quot;&gt;https://speakerdeck.com/chigichan24/a-day-hot-reload-was-not-working&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>flutter fvm 設定について</title><link>https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</guid><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
-&lt;p&gt;fvmのセットアップ方法をまとめます。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;# インストール
-brew tap leoafarias/fvm
-brew install fvm
-
-# flutter install
-# インストールできるリストを確認
-fvm releases
-
-# インストール
-fvm stable
-fvm 3.41.4
-
-# インストールされているリストを確認
-fvm list
-
-# 環境変数設定
-echo -e &quot;\n# FVM Global Flutter Path\nexport PATH=\&quot;\$HOME/fvm/default/bin\&quot;:\&quot;\$PATH\&quot;&quot; &amp;gt;&amp;gt; ~/.zshrc
-source ~/.zshrc
-
-# バージョン確認
-flutter --version
-
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;プロジェクトローカルで指定する方法&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;# プロジェクトローカルで指定
-fvm use &amp;lt;使用したいバージョン&amp;gt;
-# 作成されるファイル) .fvm/fvm_config.json
-
-# 他メンバが開いたときに指定されたバージョンのインストール
-fvm install
-
-&lt;/code&gt;&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;IDE側でSDK設定
-&lt;ul&gt;
-&lt;li&gt;vscodeの場合（.vscode/settings.json）&lt;/li&gt;
-&lt;li&gt;以下の設定を追加して認識させること&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;pre&gt;&lt;code&gt;{
-  &quot;dart.flutterSdkPath&quot;: &quot;.fvm/flutter_sdk&quot;,
-  &quot;search.exclude&quot;: {
-    &quot;**/.fvm&quot;: true
-  },
-  &quot;files.exclude&quot;: {
-    &quot;**/.fvm&quot;: true
-  }
-}
-&lt;/code&gt;&lt;/pre&gt;
-&lt;ul&gt;
-&lt;li&gt;gitignoreでsdkファイルは除外すること&lt;/li&gt;
-&lt;/ul&gt;
-&lt;pre&gt;&lt;code&gt;# FVM
-.fvm/flutter_sdk
-&lt;/code&gt;&lt;/pre&gt;
-&lt;blockquote&gt;
-&lt;p&gt;でも、プロジェクトごとにsdkを置くのはディスク容量取るのであまりやりたくない&lt;/p&gt;
-&lt;/blockquote&gt;
-&lt;p&gt;That&apos;s all!&lt;/p&gt;
 </content:encoded></item><item><title>Git に誤ってプッシュしたセンシティブデータを完全削除する方法</title><link>https://tutttuwi.github.io/posts/2026-03-16_git-delete-sensitive-data/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_git-delete-sensitive-data/</guid><description>APIキーやパスワードなどのクレデンシャル情報をGitリポジトリに誤ってコミット・プッシュしてしまった場合の、GitLab・GitHub 両対応の完全削除手順を解説します。</description><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;APIキー、パスワード、秘密鍵などのセンシティブな情報を誤って Git リポジトリにコミット・プッシュしてしまった場合、&lt;strong&gt;単純に &lt;code&gt;git rm&lt;/code&gt; してコミットするだけでは不十分&lt;/strong&gt;です。Git の履歴にはすべての変更が記録されているため、過去のコミットを辿れば誰でも削除したつもりのファイルを参照できてしまいます。&lt;/p&gt;
 &lt;p&gt;この記事では、GitLab および GitHub から該当ファイルの履歴を物理的に削除する手順を解説します。&lt;/p&gt;
@@ -7161,6 +7885,68 @@ git apply my.patch
 &lt;/tbody&gt;
 &lt;/table&gt;
 &lt;p&gt;そもそも防ぐためには &lt;code&gt;.gitignore&lt;/code&gt; の徹底や &lt;a href=&quot;https://github.com/awslabs/git-secrets&quot;&gt;git-secrets&lt;/a&gt; などのプリコミットフックの導入が有効です。「消す方法」を知ることも大事ですが、「プッシュしない仕組み」を先に整えることを強くお勧めします。&lt;/p&gt;
+&lt;p&gt;That&apos;s all!&lt;/p&gt;
+</content:encoded></item><item><title>flutter fvm 設定について</title><link>https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-16_fvm-settings/</guid><pubDate>Mon, 16 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
+&lt;p&gt;fvmのセットアップ方法をまとめます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# インストール
+brew tap leoafarias/fvm
+brew install fvm
+
+# flutter install
+# インストールできるリストを確認
+fvm releases
+
+# インストール
+fvm stable
+fvm 3.41.4
+
+# インストールされているリストを確認
+fvm list
+
+# 環境変数設定
+echo -e &quot;\n# FVM Global Flutter Path\nexport PATH=\&quot;\$HOME/fvm/default/bin\&quot;:\&quot;\$PATH\&quot;&quot; &amp;gt;&amp;gt; ~/.zshrc
+source ~/.zshrc
+
+# バージョン確認
+flutter --version
+
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;プロジェクトローカルで指定する方法&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;# プロジェクトローカルで指定
+fvm use &amp;lt;使用したいバージョン&amp;gt;
+# 作成されるファイル) .fvm/fvm_config.json
+
+# 他メンバが開いたときに指定されたバージョンのインストール
+fvm install
+
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;IDE側でSDK設定
+&lt;ul&gt;
+&lt;li&gt;vscodeの場合（.vscode/settings.json）&lt;/li&gt;
+&lt;li&gt;以下の設定を追加して認識させること&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;{
+  &quot;dart.flutterSdkPath&quot;: &quot;.fvm/flutter_sdk&quot;,
+  &quot;search.exclude&quot;: {
+    &quot;**/.fvm&quot;: true
+  },
+  &quot;files.exclude&quot;: {
+    &quot;**/.fvm&quot;: true
+  }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;ul&gt;
+&lt;li&gt;gitignoreでsdkファイルは除外すること&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;# FVM
+.fvm/flutter_sdk
+&lt;/code&gt;&lt;/pre&gt;
+&lt;blockquote&gt;
+&lt;p&gt;でも、プロジェクトごとにsdkを置くのはディスク容量取るのであまりやりたくない&lt;/p&gt;
+&lt;/blockquote&gt;
 &lt;p&gt;That&apos;s all!&lt;/p&gt;
 </content:encoded></item><item><title>rbenvの設定方法について</title><link>https://tutttuwi.github.io/posts/2026-03-13_setup-rbenv/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2026-03-13_setup-rbenv/</guid><pubDate>Fri, 13 Mar 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;flutter開発していて、以下の構成で進めていたが、cocoapodsが不安定になってきたので、gemfileのバージョン固定に乗り換えるためにrbenvの設定方法についてまとめます。&lt;/p&gt;
@@ -35326,18 +36112,6 @@ https://aws.amazon.com/jp/ec2/purchasing-options/dedicated-instances/&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;趣味で一眼レフにはまっており、row画像を加工・人の目を引く写真の作成方法を学習したかった&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>応用情報技術者試験 教科書</title><link>https://tutttuwi.github.io/posts/2017_06_ap/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2017_06_ap/</guid><pubDate>Thu, 01 Jun 2017 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;応用情報技術者試験 教科書&lt;/h1&gt;
-&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2017_06_ap.jpg&quot; alt=&quot;2017_06_ap&quot; title=&quot;2017_06_ap&quot; style=&quot;width:980px&quot;&amp;gt;
-&amp;lt;/div&amp;gt;&lt;/p&gt;
-&lt;h2&gt;学んだこと&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;基本情報の派生形知識の習得&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;手に取った理由&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;応用情報技術者資格取得のため&lt;/li&gt;
-&lt;/ul&gt;
 </content:encoded></item><item><title>詳解 Amache Spark</title><link>https://tutttuwi.github.io/posts/2017_06_apachespark/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2017_06_apachespark/</guid><pubDate>Thu, 01 Jun 2017 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;詳解 Amache Spark&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
 &amp;lt;img src=&quot;/img/cover/2017_06_spark.jpg&quot; alt=&quot;2017_06_spark&quot; title=&quot;2017_06_spark&quot; style=&quot;width:980px&quot;&amp;gt;
@@ -35360,6 +36134,18 @@ https://aws.amazon.com/jp/ec2/purchasing-options/dedicated-instances/&lt;/p&gt;
 &lt;h2&gt;手に取った理由&lt;/h2&gt;
 &lt;ul&gt;
 &lt;li&gt;ApacheSparkを使ってデータ予測ができる成果物を作成する機会があり、実際に開発/使用することになったが、前提知識がなかったため購入&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>応用情報技術者試験 教科書</title><link>https://tutttuwi.github.io/posts/2017_06_ap/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2017_06_ap/</guid><pubDate>Thu, 01 Jun 2017 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;応用情報技術者試験 教科書&lt;/h1&gt;
+&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2017_06_ap.jpg&quot; alt=&quot;2017_06_ap&quot; title=&quot;2017_06_ap&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;/div&amp;gt;&lt;/p&gt;
+&lt;h2&gt;学んだこと&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;基本情報の派生形知識の習得&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;手に取った理由&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;応用情報技術者資格取得のため&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>応用情報技術者試験 問題集</title><link>https://tutttuwi.github.io/posts/2017_06_ap_%E5%95%8F%E9%A1%8C%E9%9B%86/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2017_06_ap_%E5%95%8F%E9%A1%8C%E9%9B%86/</guid><pubDate>Thu, 01 Jun 2017 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;応用情報技術者試験 教科書&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
@@ -38795,22 +39581,26 @@ public static long generateSerialNumber() {
 &lt;ul&gt;
 &lt;li&gt;Excelの学習の延長と思い学習することにした&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>ExcelVBAエキスパート</title><link>https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;ExcelVBAエキスパート&lt;/h1&gt;
+</content:encoded></item><item><title>HTML5デザイン</title><link>https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;HTML5デザイン&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2016_01_vba_excel_standard.jpg&quot; alt=&quot;2016_01_vba_excel_standard&quot; title=&quot;2016_01_vba_excel_standard&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2016_01_html5_design.jpg&quot; alt=&quot;2016_01_html5_design&quot; title=&quot;2016_01_html5_design&quot; style=&quot;width:980px&quot;&amp;gt;
 &amp;lt;/div&amp;gt;&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;a href=&quot;/pdf/ExcelVBA%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;https://books.mdn.co.jp/books/3213303023/&quot;&gt;目次&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h2&gt;学んだこと&lt;/h2&gt;
 &lt;ul&gt;
-&lt;li&gt;VBAの基礎構文&lt;/li&gt;
-&lt;li&gt;ExcelオブジェクトをVBAで扱う方法&lt;/li&gt;
+&lt;li&gt;未読
+&lt;ul&gt;
+&lt;li&gt;優先度下げてしまってまだ全部読めてない&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;li&gt;触りだけ読んだが、必要に迫られたときに持ち寄りたい&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h2&gt;手に取った理由&lt;/h2&gt;
 &lt;ul&gt;
-&lt;li&gt;業務でVBAコードを書ければ自動化できるタスクがあったため、将来的にもExcelは使用していくことを考えて知識が欲しい&lt;/li&gt;
-&lt;li&gt;簡単なマクロなら数時間で実装できるスキルが欲しい&lt;/li&gt;
+&lt;li&gt;HTML/CSS/JSのデザイン知識を蓄えたい&lt;/li&gt;
+&lt;li&gt;可能なことについて理解しておきたい&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>Junit実践入門</title><link>https://tutttuwi.github.io/posts/2016_01_junit%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_junit%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Junit実践入門&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
@@ -38859,26 +39649,22 @@ public static long generateSerialNumber() {
 &lt;li&gt;Commonsのライブラリーを業務で有効活用できておらず、どのようなものがあるか体系的に知りたかった&lt;/li&gt;
 &lt;li&gt;車輪の再開発反対派&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>HTML5デザイン</title><link>https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_html5%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;HTML5デザイン&lt;/h1&gt;
+</content:encoded></item><item><title>ExcelVBAエキスパート</title><link>https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2016_01_excelvba%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88/</guid><pubDate>Fri, 01 Jan 2016 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;ExcelVBAエキスパート&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2016_01_html5_design.jpg&quot; alt=&quot;2016_01_html5_design&quot; title=&quot;2016_01_html5_design&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2016_01_vba_excel_standard.jpg&quot; alt=&quot;2016_01_vba_excel_standard&quot; title=&quot;2016_01_vba_excel_standard&quot; style=&quot;width:980px&quot;&amp;gt;
 &amp;lt;/div&amp;gt;&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;a href=&quot;https://books.mdn.co.jp/books/3213303023/&quot;&gt;目次&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href=&quot;/pdf/ExcelVBA%E3%82%A8%E3%82%AD%E3%82%B9%E3%83%91%E3%83%BC%E3%83%88.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h2&gt;学んだこと&lt;/h2&gt;
 &lt;ul&gt;
-&lt;li&gt;未読
-&lt;ul&gt;
-&lt;li&gt;優先度下げてしまってまだ全部読めてない&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;li&gt;触りだけ読んだが、必要に迫られたときに持ち寄りたい&lt;/li&gt;
+&lt;li&gt;VBAの基礎構文&lt;/li&gt;
+&lt;li&gt;ExcelオブジェクトをVBAで扱う方法&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h2&gt;手に取った理由&lt;/h2&gt;
 &lt;ul&gt;
-&lt;li&gt;HTML/CSS/JSのデザイン知識を蓄えたい&lt;/li&gt;
-&lt;li&gt;可能なことについて理解しておきたい&lt;/li&gt;
+&lt;li&gt;業務でVBAコードを書ければ自動化できるタスクがあったため、将来的にもExcelは使用していくことを考えて知識が欲しい&lt;/li&gt;
+&lt;li&gt;簡単なマクロなら数時間で実装できるスキルが欲しい&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>Java言語で学ぶデザインパターン入門</title><link>https://tutttuwi.github.io/posts/2015_10_java%E8%A8%80%E8%AA%9E%E3%81%A7%E5%AD%A6%E3%81%B6%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3%E3%83%91%E3%82%BF%E3%83%BC%E3%83%B3%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_10_java%E8%A8%80%E8%AA%9E%E3%81%A7%E5%AD%A6%E3%81%B6%E3%83%87%E3%82%B6%E3%82%A4%E3%83%B3%E3%83%91%E3%82%BF%E3%83%BC%E3%83%B3%E5%85%A5%E9%96%80/</guid><pubDate>Thu, 01 Oct 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Java言語で学ぶデザインパターン入門&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
@@ -39188,6 +39974,20 @@ public static long generateSerialNumber() {
 &lt;li&gt;ネットワーク面でより効率的な自宅環境を構築したい&lt;/li&gt;
 &lt;li&gt;WindowsOSは業務で使っているのでなじみある&lt;/li&gt;
 &lt;/ul&gt;
+</content:encoded></item><item><title>コンピュータはなぜ動くのか</title><link>https://tutttuwi.github.io/posts/2015_01_%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_01_%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</guid><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;コンピュータはなぜ動くのか&lt;/h1&gt;
+&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2015_01_why_pc.JPG&quot; alt=&quot;2015_01_why_pc&quot; title=&quot;2015_01_why_pc&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;/div&amp;gt;&lt;/p&gt;
+&lt;h2&gt;学んだこと&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;PCが動作する仕組みをハード面からソフト面まで説明&lt;/li&gt;
+&lt;li&gt;UML、DB操作、TCP/IP、暗号化技術、XMLなどについて説明&lt;/li&gt;
+&lt;li&gt;まんべんなく、浅く広くという印象&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;手に取った理由&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;PCの動作する仕組みについて深く理解できていないと感じ購入&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item><item><title>基礎からのサーブレットJSP</title><link>https://tutttuwi.github.io/posts/2015_01_%E5%9F%BA%E7%A4%8E%E3%81%8B%E3%82%89%E3%81%AE%E3%82%B5%E3%83%BC%E3%83%96%E3%83%AC%E3%83%83%E3%83%88jsp/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_01_%E5%9F%BA%E7%A4%8E%E3%81%8B%E3%82%89%E3%81%AE%E3%82%B5%E3%83%BC%E3%83%96%E3%83%AC%E3%83%83%E3%83%88jsp/</guid><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;基礎からのサーブレットJSP&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
 &amp;lt;img src=&quot;/img/cover/2015_01_basic_servlet.jpg&quot; alt=&quot;2015_01_basic_servlet&quot; title=&quot;2015_01_basic_servlet&quot; style=&quot;width:980px&quot;&amp;gt;
@@ -39278,20 +40078,6 @@ public static long generateSerialNumber() {
 &lt;h2&gt;手に取った理由&lt;/h2&gt;
 &lt;ul&gt;
 &lt;li&gt;JavaSilverレベルの知識が身についたところで、Javaを使用したWebアプリの開発方法について理解したかった&lt;/li&gt;
-&lt;/ul&gt;
-</content:encoded></item><item><title>コンピュータはなぜ動くのか</title><link>https://tutttuwi.github.io/posts/2015_01_%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_01_%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</guid><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;コンピュータはなぜ動くのか&lt;/h1&gt;
-&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2015_01_why_pc.JPG&quot; alt=&quot;2015_01_why_pc&quot; title=&quot;2015_01_why_pc&quot; style=&quot;width:980px&quot;&amp;gt;
-&amp;lt;/div&amp;gt;&lt;/p&gt;
-&lt;h2&gt;学んだこと&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;PCが動作する仕組みをハード面からソフト面まで説明&lt;/li&gt;
-&lt;li&gt;UML、DB操作、TCP/IP、暗号化技術、XMLなどについて説明&lt;/li&gt;
-&lt;li&gt;まんべんなく、浅く広くという印象&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;手に取った理由&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;PCの動作する仕組みについて深く理解できていないと感じ購入&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>Windowsはなぜ動くのか</title><link>https://tutttuwi.github.io/posts/2015_02_windows%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</link><guid isPermaLink="true">https://tutttuwi.github.io/posts/2015_02_windows%E3%81%AF%E3%81%AA%E3%81%9C%E5%8B%95%E3%81%8F%E3%81%AE%E3%81%8B/</guid><pubDate>Thu, 01 Jan 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Windowsはなぜ動くのか&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;

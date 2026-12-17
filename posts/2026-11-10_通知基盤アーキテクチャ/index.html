@@ -1,0 +1,588 @@
+<!DOCTYPE html><html lang="en" class="bg-[var(--page-bg)] transition text-[14px] md:text-[16px]" data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <head><title>社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ - NoccaLabs</title><meta charset="UTF-8"><meta name="description" content="アプリプッシュ、Web Push、SMS、メールを横断して扱う通知基盤を、受付・宛先判定・テンプレート・配信・結果管理に分けて設計する。案の比較と、推奨するキュー経由のイベント駆動構成を書く。"><meta name="author" content="Tomoaki Tsutsui"><meta property="og:site_name" content="NoccaLabs"><meta property="og:url" content="https://tutttuwi.github.io/posts/2026-11-10_%E9%80%9A%E7%9F%A5%E5%9F%BA%E7%9B%A4%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3/"><meta property="og:title" content="社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ - NoccaLabs"><meta property="og:description" content="アプリプッシュ、Web Push、SMS、メールを横断して扱う通知基盤を、受付・宛先判定・テンプレート・配信・結果管理に分けて設計する。案の比較と、推奨するキュー経由のイベント駆動構成を書く。"><meta property="og:type" content="article"><meta name="twitter:card" content="summary_large_image"><meta property="twitter:url" content="https://tutttuwi.github.io/posts/2026-11-10_%E9%80%9A%E7%9F%A5%E5%9F%BA%E7%9B%A4%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3/"><meta name="twitter:title" content="社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ - NoccaLabs"><meta name="twitter:description" content="アプリプッシュ、Web Push、SMS、メールを横断して扱う通知基盤を、受付・宛先判定・テンプレート・配信・結果管理に分けて設計する。案の比較と、推奨するキュー経由のイベント駆動構成を書く。"><meta name="viewport" content="width=device-width"><meta name="generator" content="Astro v5.13.10"><link rel="icon" href="/favicon/icon.png" sizes="32x32"><!-- Set the theme before the page is rendered to avoid a flash --><script>(function(){const DEFAULT_THEME = "auto";
+const LIGHT_MODE = "light";
+const DARK_MODE = "dark";
+const AUTO_MODE = "auto";
+const BANNER_HEIGHT_EXTEND = 30;
+const PAGE_WIDTH = 75;
+const configHue = 250;
+
+			// Load the theme from local storage
+			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			switch (theme) {
+				case LIGHT_MODE:
+					document.documentElement.classList.remove('dark');
+					break
+				case DARK_MODE:
+					document.documentElement.classList.add('dark');
+					break
+				case AUTO_MODE:
+					if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					} else {
+						document.documentElement.classList.remove('dark');
+					}
+			}
+
+			// Load the hue from local storage
+			const hue = localStorage.getItem('hue') || configHue;
+			document.documentElement.style.setProperty('--hue', hue);
+
+			// calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
+			let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
+			offset = offset - offset % 4;
+			document.documentElement.style.setProperty('--banner-height-extend', `${offset}px`);
+		})();</script><!-- defines global css variables. This will be applied to <html> <body> and some other elements idk why --><script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ","description":"アプリプッシュ、Web Push、SMS、メールを横断して扱う通知基盤を、受付・宛先判定・テンプレート・配信・結果管理に分けて設計する。案の比較と、推奨するキュー経由のイベント駆動構成を書く。","keywords":["通知","アーキテクチャ","プッシュ通知"],"author":{"@type":"Person","name":"Tomoaki Tsutsui","url":"https://tutttuwi.github.io/"},"datePublished":"2026-11-10","inLanguage":"en"}</script><script>
+				window.dataLayer = window.dataLayer || [];
+				window.gtag = function gtag() {
+					dataLayer.push(arguments);
+				};
+			</script><script type="text/partytown" src="https://www.googletagmanager.com/gtag/js?id=G-V94N96GWTH"></script><script type="text/partytown">(function(){const measurementId = "G-V94N96GWTH";
+
+				gtag("js", new Date());
+				gtag("config", measurementId, {
+					send_page_view: false,
+				});
+				gtag("event", "page_view", {
+					page_path: location.pathname + location.search,
+					page_location: location.href,
+					page_title: document.title,
+				});
+			})();</script><link rel="alternate" type="application/rss+xml" title="Tomoaki Tsutsui" href="https://tutttuwi.github.io/rss.xml"><!-- MermaidJS --><script type="module">
+			import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+			mermaid.initialize({ 
+				startOnLoad: true,
+				theme: 'dark',
+				securityLevel: 'loose'
+			});
+			window.mermaid = mermaid;
+		</script><link rel="stylesheet" href="/_astro/Layout.y4KPJ9hc.css">
+<link rel="stylesheet" href="/_astro/Layout.DSulWsr7.css">
+<link rel="stylesheet" href="/_astro/index.CU4fzGyi.css">
+<link rel="stylesheet" href="/_astro/about.CWT2yUCV.css">
+<link rel="stylesheet" href="/_astro/about.ZlghMKVQ.css">
+<style>input.svelte-1wah7ro:focus{outline:0}.search-panel.svelte-1wah7ro{max-height:calc(100vh - 100px);overflow-y:auto}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k){-webkit-appearance:none;height:1.5rem;background-image:var(--color-selection-bar);transition:background-image .15s ease-in-out}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-webkit-slider-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;border-width:0;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-moz-range-thumb:active{background:#fff9}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb{-webkit-appearance:none;height:1rem;width:.5rem;border-radius:.125rem;background:#ffffffb3;box-shadow:none}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:hover{background:#fffc}#display-setting.svelte-d7tq3k input[type=range]:where(.svelte-d7tq3k)::-ms-thumb:active{background:#fff9}
+</style><script type="module" src="/_astro/page.Z8IJTFqj.js"></script>
+<script>!(function(w,p,f,c){if(!window.crossOriginIsolated && !navigator.serviceWorker) return;c=w[p]=Object.assign(w[p]||{},{"lib":"/~partytown/","debug":false});c[f]=(c[f]||[]).concat(["dataLayer.push"])})(window,'partytown','forward');/* Partytown 0.13.2 - MIT QwikDev */
+const t={preserveBehavior:!1},e=e=>{if("string"==typeof e)return[e,t];const[n,r=t]=e;return[n,{...t,...r}]},n=Object.freeze((t=>{const e=new Set;let n=[];do{Object.getOwnPropertyNames(n).forEach((t=>{"function"==typeof n[t]&&e.add(t)}))}while((n=Object.getPrototypeOf(n))!==Object.prototype);return Array.from(e)})());!function(t,r,o,i,a,s,c,l,d,p,u=t,f){function h(){f||(f=1,"/"==(c=(s.lib||"/~partytown/")+(s.debug?"debug/":""))[0]&&(d=r.querySelectorAll('script[type="text/partytown"]'),i!=t?i.dispatchEvent(new CustomEvent("pt1",{detail:t})):(l=setTimeout(v,(null==s?void 0:s.fallbackTimeout)||1e4),r.addEventListener("pt0",w),a?y(1):o.serviceWorker?o.serviceWorker.register(c+(s.swPath||"partytown-sw.js"),{scope:c}).then((function(t){t.active?y():t.installing&&t.installing.addEventListener("statechange",(function(t){"activated"==t.target.state&&y()}))}),console.error):v())))}function y(e){p=r.createElement(e?"script":"iframe"),t._pttab=Date.now(),e||(p.style.display="block",p.style.width="0",p.style.height="0",p.style.border="0",p.style.visibility="hidden",p.setAttribute("aria-hidden",!0)),p.src=c+"partytown-"+(e?"atomics.js?v=0.13.2":"sandbox-sw.html?"+t._pttab),r.querySelector(s.sandboxParent||"body").appendChild(p)}function v(n,o){for(w(),i==t&&(s.forward||[]).map((function(n){const[r]=e(n);delete t[r.split(".")[0]]})),n=0;n<d.length;n++)(o=r.createElement("script")).innerHTML=d[n].innerHTML,o.nonce=s.nonce,r.head.appendChild(o);p&&p.parentNode.removeChild(p)}function w(){clearTimeout(l)}s=t.partytown||{},i==t&&(s.forward||[]).map((function(r){const[o,{preserveBehavior:i}]=e(r);u=t,o.split(".").map((function(e,r,o){var a;u=u[o[r]]=r+1<o.length?u[o[r]]||(a=o[r+1],n.includes(a)?[]:{}):(()=>{let e=null;if(i){const{methodOrProperty:n,thisObject:r}=((t,e)=>{let n=t;for(let t=0;t<e.length-1;t+=1)n=n[e[t]];return{thisObject:n,methodOrProperty:e.length>0?n[e[e.length-1]]:void 0}})(t,o);"function"==typeof n&&(e=(...t)=>n.apply(r,...t))}return function(){let n;return e&&(n=e(arguments)),(t._ptf=t._ptf||[]).push(o,arguments),n}})()}))})),"complete"==r.readyState?h():(t.addEventListener("DOMContentLoaded",h),t.addEventListener("load",h))}(window,document,navigator,top,window.crossOriginIsolated);;(e=>{e.addEventListener("astro:before-swap",e=>{let r=document.body.querySelector("iframe[src*='/~partytown/']");if(r)e.newDocument.body.append(r)})})(document);</script></head> <body class=" min-h-screen transition " data-overlayscrollbars-initialize data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"> <div id="config-carrier" data-hue="250"></div>    <div id="top-row" class="z-50 pointer-events-none relative transition-all duration-700 max-w-[var(--page-width)] px-0 md:px-4 mx-auto"> <div id="navbar-wrapper" class="pointer-events-auto sticky top-0 transition-all"> <div id="navbar" class="z-50 onload-animation"> <div class="absolute h-8 left-0 right-0 -top-8 bg-[var(--card-bg)] transition"></div> <!-- used for onload animation --> <div class="card-base !overflow-visible max-w-[var(--page-width)] h-[4.5rem] !rounded-t-none mx-auto flex items-center justify-between px-4"> <a href="/" class="btn-plain scale-animation rounded-lg h-[3.25rem] px-5 font-bold active:scale-95"> <div class="flex flex-row text-[var(--primary)] items-center text-md"> <svg width="1em" height="1em" class="text-[1.75rem] mb-1 mr-2" data-icon="material-symbols:home-outline-rounded">   <symbol id="ai:material-symbols:home-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h3v-5q0-.425.288-.712T10 13h4q.425 0 .713.288T15 14v5h3v-9l-6-4.5L6 10zm-2 0v-9q0-.475.213-.9t.587-.7l6-4.5q.525-.4 1.2-.4t1.2.4l6 4.5q.375.275.588.7T20 10v9q0 .825-.588 1.413T18 21h-4q-.425 0-.712-.288T13 20v-5h-2v5q0 .425-.288.713T10 21H6q-.825 0-1.412-.587T4 19m8-6.75"/></symbol><use href="#ai:material-symbols:home-outline-rounded"></use>  </svg> NoccaLabs </div> </a> <div class="hidden md:flex"> <a aria-label="Home" href="/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> Home  </div> </a><a aria-label="Archive" href="/archive/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> Archive  </div> </a><a aria-label="About" href="/about/" class="btn-plain scale-animation rounded-lg h-11 font-bold px-5 active:scale-95"> <div class="flex items-center"> About  </div> </a> </div> <div class="flex"> <div id="navbar-search-wrapper" class="hidden"> <!--<SearchPanel client:load>--> <style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(()=>{var e=async t=>{await(await t())()};(self.Astro||(self.Astro={})).only=e;window.dispatchEvent(new Event("astro:only"));})();</script><script>(()=>{var A=Object.defineProperty;var g=(i,o,a)=>o in i?A(i,o,{enumerable:!0,configurable:!0,writable:!0,value:a}):i[o]=a;var d=(i,o,a)=>g(i,typeof o!="symbol"?o+"":o,a);{let i={0:t=>m(t),1:t=>a(t),2:t=>new RegExp(t),3:t=>new Date(t),4:t=>new Map(a(t)),5:t=>new Set(a(t)),6:t=>BigInt(t),7:t=>new URL(t),8:t=>new Uint8Array(t),9:t=>new Uint16Array(t),10:t=>new Uint32Array(t),11:t=>1/0*t},o=t=>{let[l,e]=t;return l in i?i[l](e):void 0},a=t=>t.map(o),m=t=>typeof t!="object"||t===null?t:Object.fromEntries(Object.entries(t).map(([l,e])=>[l,o(e)]));class y extends HTMLElement{constructor(){super(...arguments);d(this,"Component");d(this,"hydrator");d(this,"hydrate",async()=>{var b;if(!this.hydrator||!this.isConnected)return;let e=(b=this.parentElement)==null?void 0:b.closest("astro-island[ssr]");if(e){e.addEventListener("astro:hydrate",this.hydrate,{once:!0});return}let c=this.querySelectorAll("astro-slot"),n={},h=this.querySelectorAll("template[data-astro-template]");for(let r of h){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("data-astro-template")||"default"]=r.innerHTML,r.remove())}for(let r of c){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("name")||"default"]=r.innerHTML)}let p;try{p=this.hasAttribute("props")?m(JSON.parse(this.getAttribute("props"))):{}}catch(r){let s=this.getAttribute("component-url")||"<unknown>",v=this.getAttribute("component-export");throw v&&(s+=` (export ${v})`),console.error(`[hydrate] Error parsing props for component ${s}`,this.getAttribute("props"),r),r}let u;await this.hydrator(this)(this.Component,p,n,{client:this.getAttribute("client")}),this.removeAttribute("ssr"),this.dispatchEvent(new CustomEvent("astro:hydrate"))});d(this,"unmount",()=>{this.isConnected||this.dispatchEvent(new CustomEvent("astro:unmount"))})}disconnectedCallback(){document.removeEventListener("astro:after-swap",this.unmount),document.addEventListener("astro:after-swap",this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute("await-children")||document.readyState==="interactive"||document.readyState==="complete")this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener("DOMContentLoaded",e),c.disconnect(),this.childrenConnectedCallback()},c=new MutationObserver(()=>{var n;((n=this.lastChild)==null?void 0:n.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue==="astro:end"&&(this.lastChild.remove(),e())});c.observe(this,{childList:!0}),document.addEventListener("DOMContentLoaded",e)}}async childrenConnectedCallback(){let e=this.getAttribute("before-hydration-url");e&&await import(e),this.start()}async start(){let e=JSON.parse(this.getAttribute("opts")),c=this.getAttribute("client");if(Astro[c]===void 0){window.addEventListener(`astro:${c}`,()=>this.start(),{once:!0});return}try{await Astro[c](async()=>{let n=this.getAttribute("renderer-url"),[h,{default:p}]=await Promise.all([import(this.getAttribute("component-url")),n?import(n):()=>()=>{}]),u=this.getAttribute("component-export")||"default";if(!u.includes("."))this.Component=h[u];else{this.Component=h;for(let f of u.split("."))this.Component=this.Component[f]}return this.hydrator=p,this.hydrate},e,this)}catch(n){console.error(`[astro-island] Error hydrating ${this.getAttribute("component-url")}`,n)}}attributeChangedCallback(){this.hydrate()}}d(y,"observedAttributes",["props"]),customElements.get("astro-island")||customElements.define("astro-island",y)}})();</script><astro-island uid="ZK2mlP" component-url="/_astro/Search.CpneX3zt.js" component-export="default" renderer-url="/_astro/client.svelte.hiAF8fKO.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;Search&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> </div> <button aria-label="Display Settings" class="btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="display-settings-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:palette-outline">   <symbol id="ai:material-symbols:palette-outline" viewBox="0 0 24 24"><path fill="currentColor" d="M12 22q-2.05 0-3.875-.788t-3.187-2.15t-2.15-3.187T2 12q0-2.075.813-3.9t2.2-3.175T8.25 2.788T12.2 2q2 0 3.775.688t3.113 1.9t2.125 2.875T22 11.05q0 2.875-1.75 4.413T16 17h-1.85q-.225 0-.312.125t-.088.275q0 .3.375.863t.375 1.287q0 1.25-.687 1.85T12 22m-5.5-9q.65 0 1.075-.425T8 11.5t-.425-1.075T6.5 10t-1.075.425T5 11.5t.425 1.075T6.5 13m3-4q.65 0 1.075-.425T11 7.5t-.425-1.075T9.5 6t-1.075.425T8 7.5t.425 1.075T9.5 9m5 0q.65 0 1.075-.425T16 7.5t-.425-1.075T14.5 6t-1.075.425T13 7.5t.425 1.075T14.5 9m3 4q.65 0 1.075-.425T19 11.5t-.425-1.075T17.5 10t-1.075.425T16 11.5t.425 1.075T17.5 13M12 20q.225 0 .363-.125t.137-.325q0-.35-.375-.825T11.75 17.3q0-1.05.725-1.675T14.25 15H16q1.65 0 2.825-.962T20 11.05q0-3.025-2.312-5.038T12.2 4Q8.8 4 6.4 6.325T4 12q0 3.325 2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:palette-outline"></use>  </svg> </button> <astro-island uid="3VMfd" component-url="/_astro/LightDarkSwitch.DsLBMQMB.js" component-export="default" renderer-url="/_astro/client.svelte.hiAF8fKO.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;LightDarkSwitch&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> <button aria-label="Menu" name="Nav Menu" class="btn-plain scale-animation rounded-lg w-11 h-11 active:scale-90 md:!hidden" id="nav-menu-switch"> <svg width="1em" height="1em" class="text-[1.25rem]" data-icon="material-symbols:menu-rounded">   <symbol id="ai:material-symbols:menu-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h16q.425 0 .713.288T21 17t-.288.713T20 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:menu-rounded"></use>  </svg> </button> </div> <div id="nav-menu-panel" class="float-panel float-panel-closed absolute transition-all fixed right-4 px-2 py-2"> <a href="/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> Home </div> <svg width="1em" height="1em" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <symbol id="ai:material-symbols:chevron-right-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M12.6 12L8.7 8.1q-.275-.275-.275-.7t.275-.7t.7-.275t.7.275l4.6 4.6q.15.15.213.325t.062.375t-.062.375t-.213.325l-4.6 4.6q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7z"/></symbol><use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/archive/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> Archive </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a><a href="/about/" class="group flex justify-between items-center py-2 pl-3 pr-1 rounded-lg gap-8
+            hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)] transition
+        "> <div class="transition text-black/75 dark:text-white/75 font-bold group-hover:text-[var(--primary)] group-active:text-[var(--primary)]"> About </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="transition text-[1.25rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg>  </a> </div> <astro-island uid="1nFPIU" component-url="/_astro/DisplaySettings.aC6VlNwn.js" component-export="default" renderer-url="/_astro/client.svelte.hiAF8fKO.js" props="{}" ssr client="only" opts="{&quot;name&quot;:&quot;DisplaySettings&quot;,&quot;value&quot;:&quot;svelte&quot;}"></astro-island> </div> </div> <script type="module" src="/_astro/Navbar.astro_astro_type_script_index_0_lang.C4RTGSdn.js"></script> <script type="module">function c(){localStorage.theme==="dark"?(document.documentElement.classList.remove("dark"),localStorage.theme="light"):(document.documentElement.classList.add("dark"),localStorage.theme="dark")}function o(){let t=document.getElementById("scheme-switch");t&&(t.onclick=function(){c()});let n=document.getElementById("display-settings-switch");n&&(n.onclick=function(){let e=document.getElementById("display-setting");e&&e.classList.toggle("float-panel-closed")});let l=document.getElementById("nav-menu-switch");l&&(l.onclick=function(){let e=document.getElementById("nav-menu-panel");e&&e.classList.toggle("float-panel-closed")})}o();</script> <script>(function(){const scriptUrl = "/pagefind/pagefind.js";
+
+async function loadPagefind() {
+    try {
+        const response = await fetch(scriptUrl, { method: 'HEAD' });
+        if (!response.ok) {
+            throw new Error(`Pagefind script not found: ${response.status}`);
+        }
+
+        const pagefind = await import(scriptUrl);
+
+        await pagefind.options({
+            excerptLength: 20
+        });
+
+        window.pagefind = pagefind;
+
+        document.dispatchEvent(new CustomEvent('pagefindready'));
+        console.log('Pagefind loaded and initialized successfully, event dispatched.');
+    } catch (error) {
+        console.error('Failed to load Pagefind:', error);
+        window.pagefind = {
+            search: () => Promise.resolve({ results: [] }),
+            options: () => Promise.resolve(),
+        };
+        document.dispatchEvent(new CustomEvent('pagefindloaderror'));
+        console.log('Pagefind load error, event dispatched.');
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadPagefind);
+} else {
+    loadPagefind();
+}
+})();</script> </div> </div>   <div class="absolute w-full z-30 pointer-events-none" style="top: 5.5rem"> <!-- The pointer-events-none here prevent blocking the click event of the TOC --> <div class="relative max-w-[var(--page-width)] mx-auto pointer-events-auto overflow-x-hidden"> <div id="main-grid" class="transition duration-700 w-full min-w-0 left-0 right-0 grid grid-rows-[auto_1fr_auto] lg:grid-rows-[auto] mx-auto lg:gap-4 px-0 md:px-4 grid-cols-1 lg:grid-cols-[auto]"> <!-- Banner image credit -->  <!-- TODO: サイドバー調整 (mt-4 lg:mt-0を無理やり調整しているがgapで調整したい) --><div id="sidebar" class="mb-4 row-start-2 row-end-3 col-span-2 lg:row-start-1 lg:row-end-2 lg:col-span-1 lg:max-w-[17.5rem] onload-animation w-full mt-4 lg:mt-0"> <div class="flex flex-col w-full gap-4 mb-4"> <div class="card-base p-3"> <a aria-label="Go to About Page" href="/about/" class="group block relative mx-auto mt-1 lg:mx-0 lg:mt-0 mb-3
+       max-w-[12rem] lg:max-w-none overflow-hidden rounded-xl active:scale-95"> <div class="absolute transition pointer-events-none group-hover:bg-black/30 group-active:bg-black/50
+        w-full h-full z-50 flex items-center justify-center"> <svg width="1.13em" height="1em" class="transition opacity-0 scale-90 group-hover:scale-100 group-hover:opacity-100 text-white text-5xl" data-icon="fa6-regular:address-card">   <symbol id="ai:fa6-regular:address-card" viewBox="0 0 576 512"><path fill="currentColor" d="M512 80c8.8 0 16 7.2 16 16v320c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V96c0-8.8 7.2-16 16-16zM64 32C28.7 32 0 60.7 0 96v320c0 35.3 28.7 64 64 64h448c35.3 0 64-28.7 64-64V96c0-35.3-28.7-64-64-64zm144 224a64 64 0 1 0 0-128a64 64 0 1 0 0 128m-32 32c-44.2 0-80 35.8-80 80c0 8.8 7.2 16 16 16h192c8.8 0 16-7.2 16-16c0-44.2-35.8-80-80-80zm200-144c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24h80c13.3 0 24-10.7 24-24s-10.7-24-24-24z"/></symbol><use href="#ai:fa6-regular:address-card"></use>  </svg> </div> <div class="mx-auto lg:w-full h-full lg:mt-0  overflow-hidden relative"> <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div> <img src="/_astro/avatar.Dt7w5_qZ_Zpns3d.webp" alt="Profile Image of the Author" style="object-position: center" loading="lazy" decoding="async" fetchpriority="auto" width="400" height="400" class="w-full h-full object-cover">  </div> </a> <div class="px-2"> <div class="font-bold text-xl text-center mb-1 dark:text-neutral-50 transition">Tomoaki Tsutsui</div> <div class="h-1 w-5 bg-[var(--primary)] mx-auto rounded-full mb-2 transition"></div> <div class="text-center text-neutral-400 mb-2.5 transition">I&#39;m a software engineer.</div> <div class="flex flex-wrap gap-2 justify-center mb-1"> <a rel="me" aria-label="Twitter" href="https://x.com/tutttwien" target="_blank" class="btn-regular rounded-lg h-10 w-10 active:scale-90"> <svg width="1em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:twitter">   <symbol id="ai:fa6-brands:twitter" viewBox="0 0 512 512"><path fill="currentColor" d="M459.37 151.716c.325 4.548.325 9.097.325 13.645c0 138.72-105.583 298.558-298.558 298.558c-59.452 0-114.68-17.219-161.137-47.106c8.447.974 16.568 1.299 25.34 1.299c49.055 0 94.213-16.568 130.274-44.832c-46.132-.975-84.792-31.188-98.112-72.772c6.498.974 12.995 1.624 19.818 1.624c9.421 0 18.843-1.3 27.614-3.573c-48.081-9.747-84.143-51.98-84.143-102.985v-1.299c13.969 7.797 30.214 12.67 47.431 13.319c-28.264-18.843-46.781-51.005-46.781-87.391c0-19.492 5.197-37.36 14.294-52.954c51.655 63.675 129.3 105.258 216.365 109.807c-1.624-7.797-2.599-15.918-2.599-24.04c0-57.828 46.782-104.934 104.934-104.934c30.213 0 57.502 12.67 76.67 33.137c23.715-4.548 46.456-13.32 66.599-25.34c-7.798 24.366-24.366 44.833-46.132 57.827c21.117-2.273 41.584-8.122 60.426-16.243c-14.292 20.791-32.161 39.308-52.628 54.253"/></symbol><use href="#ai:fa6-brands:twitter"></use>  </svg> </a><a rel="me" aria-label="GitHub" href="https://github.com/tutttuwi" target="_blank" class="btn-regular rounded-lg h-10 w-10 active:scale-90"> <svg width="0.97em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:github">   <symbol id="ai:fa6-brands:github" viewBox="0 0 496 512"><path fill="currentColor" d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6c-3.3.3-5.6-1.3-5.6-3.6c0-2 2.3-3.6 5.2-3.6c3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9c2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9c.3 2 2.9 3.3 5.9 2.6c2.9-.7 4.9-2.6 4.6-4.6c-.3-1.9-3-3.2-5.9-2.9M244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2c12.8 2.3 17.3-5.6 17.3-12.1c0-6.2-.3-40.4-.3-61.4c0 0-70 15-84.7-29.8c0 0-11.4-29.1-27.8-36.6c0 0-22.9-15.7 1.6-15.4c0 0 24.9 2 38.6 25.8c21.9 38.6 58.6 27.5 72.9 20.9c2.3-16 8.8-27.1 16-33.7c-55.9-6.2-112.3-14.3-112.3-110.5c0-27.5 7.6-41.3 23.6-58.9c-2.6-6.5-11.1-33.3 2.6-67.9c20.9-6.5 69 27 69 27c20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27c13.7 34.7 5.2 61.4 2.6 67.9c16 17.7 25.8 31.5 25.8 58.9c0 96.5-58.9 104.2-114.8 110.5c9.2 7.9 17 22.9 17 46.4c0 33.7-.3 75.4-.3 83.6c0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252C496 113.3 383.5 8 244.8 8M97.2 352.9c-1.3 1-1 3.3.7 5.2c1.6 1.6 3.9 2.3 5.2 1c1.3-1 1-3.3-.7-5.2c-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9c1.6 1 3.6.7 4.3-.7c.7-1.3-.3-2.9-2.3-3.9c-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2c2.3 2.3 5.2 2.6 6.5 1c1.3-1.3.7-4.3-1.3-6.2c-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2c-1.4-2.3-4-3.3-5.6-2"/></symbol><use href="#ai:fa6-brands:github"></use>  </svg> </a><a rel="me" aria-label="LinkedIn" href="https://www.linkedin.com/in/tutttuwi/" target="_blank" class="btn-regular rounded-lg h-10 w-10 active:scale-90"> <svg width="0.88em" height="1em" class="text-[1.5rem]" data-icon="fa6-brands:linkedin">   <symbol id="ai:fa6-brands:linkedin" viewBox="0 0 448 512"><path fill="currentColor" d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zm-33.2-243c-21.3 0-38.5-17.3-38.5-38.5S80.9 96 102.2 96c21.2 0 38.5 17.3 38.5 38.5c0 21.3-17.2 38.5-38.5 38.5m282.1 243h-66.4V312c0-24.8-.5-56.7-34.5-56.7c-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5c67.2 0 79.7 44.3 79.7 101.9z"/></symbol><use href="#ai:fa6-brands:linkedin"></use>  </svg> </a>  </div> </div> </div> </div> <div id="sidebar-sticky" class="transition-all duration-700 flex flex-col w-full gap-4 top-4 sticky top-4"> <widget-layout data-id="categories" data-is-collapsed="false" class="pb-4 card-base onload-animation" style="animation-delay: 150ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">Categories</div> <div id="categories" class="collapse-wrapper px-4 overflow-hidden" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <a href="/archive/?category=blog" aria-label="View all posts in the blog category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> blog </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 1 </div> </div> </button> </a><a href="/archive/?category=%E3%82%B9%E3%82%AF%E3%83%A9%E3%83%83%E3%83%97" aria-label="View all posts in the スクラップ category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> スクラップ </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 2 </div> </div> </button> </a><a href="/archive/?category=%E3%83%96%E3%83%AD%E3%82%B0" aria-label="View all posts in the ブログ category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> ブログ </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 20 </div> </div> </button> </a><a href="/archive/?category=%E6%9B%B8%E7%B1%8D" aria-label="View all posts in the 書籍 category"> <button class="
+            w-full
+            h-10
+            rounded-lg
+            bg-none
+            hover:bg-[var(--btn-plain-bg-hover)]
+            active:bg-[var(--btn-plain-bg-active)]
+            transition-all
+            pl-2
+            hover:pl-3
+            
+            text-neutral-700
+            hover:text-[var(--primary)]
+            dark:text-neutral-300
+            dark:hover:text-[var(--primary)]
+        "> <div class="flex items-center justify-between relative mr-2"> <div class="overflow-hidden text-left whitespace-nowrap overflow-ellipsis  "> 書籍 </div> <div class="transition px-2 h-7 ml-4 min-w-[2rem] rounded-lg text-sm font-bold
+                    text-[var(--btn-content)] dark:text-[var(--deep-text)]
+                    bg-[var(--btn-regular-bg)] dark:bg-[var(--primary)]
+                    flex items-center justify-center"> 62 </div> </div> </button> </a> </div>  </widget-layout>  <script type="module">class d extends HTMLElement{constructor(){if(super(),this.dataset.isCollapsed!=="true")return;const e=this.dataset.id,t=this.querySelector(".expand-btn"),s=this.querySelector(`#${e}`);t.addEventListener("click",()=>{s.classList.remove("collapsed"),t.classList.add("hidden")})}}customElements.get("widget-layout")||customElements.define("widget-layout",d);</script> <widget-layout data-id="tags" data-is-collapsed="true" class="pb-4 card-base onload-animation" style="animation-delay: 200ms; --collapsedHeight: 7.5rem;" data-astro-cid-ucso7hve="true"> <div class="font-bold transition text-lg text-neutral-900 dark:text-neutral-100 relative ml-8 mt-4 mb-2
+        before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
+        before:absolute before:left-[-16px] before:top-[5.5px]" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">Tags</div> <div id="tags" class="collapse-wrapper px-4 overflow-hidden collapsed" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;">  <div class="flex gap-2 flex-wrap"> <a href="/archive/?tag=AI" aria-label="View all posts with the AI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AI </a><a href="/archive/?tag=AWS" aria-label="View all posts with the AWS tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  AWS </a><a href="/archive/?tag=aws" aria-label="View all posts with the aws tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  aws </a><a href="/archive/?tag=Azure" aria-label="View all posts with the Azure tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Azure </a><a href="/archive/?tag=career" aria-label="View all posts with the career tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  career </a><a href="/archive/?tag=Claude%20Code" aria-label="View all posts with the Claude Code tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Claude Code </a><a href="/archive/?tag=claudecode" aria-label="View all posts with the claudecode tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  claudecode </a><a href="/archive/?tag=CSS" aria-label="View all posts with the CSS tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  CSS </a><a href="/archive/?tag=cursor" aria-label="View all posts with the cursor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  cursor </a><a href="/archive/?tag=Cursor" aria-label="View all posts with the Cursor tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Cursor </a><a href="/archive/?tag=DA" aria-label="View all posts with the DA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  DA </a><a href="/archive/?tag=DB" aria-label="View all posts with the DB tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  DB </a><a href="/archive/?tag=Docker" aria-label="View all posts with the Docker tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Docker </a><a href="/archive/?tag=EX" aria-label="View all posts with the EX tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  EX </a><a href="/archive/?tag=Excel" aria-label="View all posts with the Excel tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Excel </a><a href="/archive/?tag=flutter" aria-label="View all posts with the flutter tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  flutter </a><a href="/archive/?tag=git" aria-label="View all posts with the git tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  git </a><a href="/archive/?tag=github" aria-label="View all posts with the github tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  github </a><a href="/archive/?tag=GitHub" aria-label="View all posts with the GitHub tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GitHub </a><a href="/archive/?tag=GitHub%20Actions" aria-label="View all posts with the GitHub Actions tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GitHub Actions </a><a href="/archive/?tag=GitHub%20Pages" aria-label="View all posts with the GitHub Pages tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  GitHub Pages </a><a href="/archive/?tag=gitlab" aria-label="View all posts with the gitlab tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  gitlab </a><a href="/archive/?tag=HTML" aria-label="View all posts with the HTML tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  HTML </a><a href="/archive/?tag=IPA" aria-label="View all posts with the IPA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  IPA </a><a href="/archive/?tag=Java" aria-label="View all posts with the Java tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Java </a><a href="/archive/?tag=JAVA" aria-label="View all posts with the JAVA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  JAVA </a><a href="/archive/?tag=Javascript" aria-label="View all posts with the Javascript tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Javascript </a><a href="/archive/?tag=KeyCloak" aria-label="View all posts with the KeyCloak tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  KeyCloak </a><a href="/archive/?tag=Linux" aria-label="View all posts with the Linux tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Linux </a><a href="/archive/?tag=LLM" aria-label="View all posts with the LLM tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  LLM </a><a href="/archive/?tag=LPIC" aria-label="View all posts with the LPIC tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  LPIC </a><a href="/archive/?tag=mac" aria-label="View all posts with the mac tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  mac </a><a href="/archive/?tag=markdown" aria-label="View all posts with the markdown tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  markdown </a><a href="/archive/?tag=NW" aria-label="View all posts with the NW tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  NW </a><a href="/archive/?tag=OCI" aria-label="View all posts with the OCI tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  OCI </a><a href="/archive/?tag=Oracle" aria-label="View all posts with the Oracle tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Oracle </a><a href="/archive/?tag=ospo" aria-label="View all posts with the ospo tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ospo </a><a href="/archive/?tag=oss" aria-label="View all posts with the oss tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  oss </a><a href="/archive/?tag=PHP" aria-label="View all posts with the PHP tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  PHP </a><a href="/archive/?tag=Ruby" aria-label="View all posts with the Ruby tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Ruby </a><a href="/archive/?tag=Security" aria-label="View all posts with the Security tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Security </a><a href="/archive/?tag=security" aria-label="View all posts with the security tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  security </a><a href="/archive/?tag=self-hosted" aria-label="View all posts with the self-hosted tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  self-hosted </a><a href="/archive/?tag=url-shortener" aria-label="View all posts with the url-shortener tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  url-shortener </a><a href="/archive/?tag=VBA" aria-label="View all posts with the VBA tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  VBA </a><a href="/archive/?tag=Windows" aria-label="View all posts with the Windows tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  Windows </a><a href="/archive/?tag=WSL" aria-label="View all posts with the WSL tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  WSL </a><a href="/archive/?tag=%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3" aria-label="View all posts with the アーキテクチャ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  アーキテクチャ </a><a href="/archive/?tag=%E3%82%A8%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%83%88" aria-label="View all posts with the エージェント tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  エージェント </a><a href="/archive/?tag=%E3%82%AF%E3%83%A9%E3%82%A6%E3%83%89" aria-label="View all posts with the クラウド tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  クラウド </a><a href="/archive/?tag=%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF" aria-label="View all posts with the ネットワーク tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ネットワーク </a><a href="/archive/?tag=%E3%83%8F%E3%83%BC%E3%83%89%E3%82%A6%E3%82%A7%E3%82%A2" aria-label="View all posts with the ハードウェア tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  ハードウェア </a><a href="/archive/?tag=%E3%83%97%E3%83%83%E3%82%B7%E3%83%A5%E9%80%9A%E7%9F%A5" aria-label="View all posts with the プッシュ通知 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  プッシュ通知 </a><a href="/archive/?tag=%E3%83%AC%E3%82%B7%E3%83%94" aria-label="View all posts with the レシピ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  レシピ </a><a href="/archive/?tag=%E5%85%A5%E9%96%80%E6%9B%B8" aria-label="View all posts with the 入門書 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  入門書 </a><a href="/archive/?tag=%E5%86%8D%E8%AA%AD" aria-label="View all posts with the 再読 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  再読 </a><a href="/archive/?tag=%E5%8F%97%E9%A8%93%E5%AF%BE%E7%AD%96%E3%81%BE%E3%81%A8%E3%82%81" aria-label="View all posts with the 受験対策まとめ tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  受験対策まとめ </a><a href="/archive/?tag=%E5%95%8F%E9%A1%8C%E9%9B%86" aria-label="View all posts with the 問題集 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  問題集 </a><a href="/archive/?tag=%E6%8A%80%E8%A1%93%E6%9B%B8%E7%B1%8D" aria-label="View all posts with the 技術書籍 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  技術書籍 </a><a href="/archive/?tag=%E6%95%99%E7%A7%91%E6%9B%B8" aria-label="View all posts with the 教科書 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  教科書 </a><a href="/archive/?tag=%E8%87%AA%E5%8B%95%E5%8C%96" aria-label="View all posts with the 自動化 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  自動化 </a><a href="/archive/?tag=%E8%AA%AD%E6%9B%B8%E4%B8%AD" aria-label="View all posts with the 読書中 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  読書中 </a><a href="/archive/?tag=%E8%B3%87%E6%A0%BC" aria-label="View all posts with the 資格 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  資格 </a><a href="/archive/?tag=%E9%80%9A%E7%9F%A5" aria-label="View all posts with the 通知 tag" class="btn-regular h-8 text-sm px-3 rounded-lg">  通知 </a> </div>  </div> <div class="expand-btn px-4 -mb-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <button class="btn-plain rounded-lg w-full h-9" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <div class="text-[var(--primary)] flex items-center justify-center gap-2 -translate-x-2" data-astro-cid-ucso7hve style="--collapsedHeight: 7.5rem;"> <svg width="1em" height="1em" class="text-[1.75rem]" data-astro-cid-ucso7hve="true" data-icon="material-symbols:more-horiz">   <symbol id="ai:material-symbols:more-horiz" viewBox="0 0 24 24"><path fill="currentColor" d="M6 14q-.825 0-1.412-.587T4 12t.588-1.412T6 10t1.413.588T8 12t-.587 1.413T6 14m6 0q-.825 0-1.412-.587T10 12t.588-1.412T12 10t1.413.588T14 12t-.587 1.413T12 14m6 0q-.825 0-1.412-.587T16 12t.588-1.412T18 10t1.413.588T20 12t-.587 1.413T18 14"/></symbol><use href="#ai:material-symbols:more-horiz"></use>  </svg> More </div> </button> </div> </widget-layout>   </div> </div> <main id="swup-container" class="transition-swup-fade overflow-hidden min-w-0 col-span-1"> <div id="content-wrapper" class="onload-animation"> <!-- the overflow-hidden here prevent long text break the layout--> <!-- make id different from windows.swup global property -->   <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4"> <div id="post-container" class="card-base z-10 px-6 md:px-9 pt-6 pb-4 relative w-full "> <!-- word count and reading time --> <div class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:notes-rounded">   <symbol id="ai:material-symbols:notes-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h10q.425 0 .713.288T15 17t-.288.713T14 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z"/></symbol><use href="#ai:material-symbols:notes-rounded"></use>  </svg> </div> <div class="text-sm">9049  words</div> </div> <div class="flex flex-row items-center"> <div class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"> <svg width="1em" height="1em" data-icon="material-symbols:schedule-outline-rounded">   <symbol id="ai:material-symbols:schedule-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M13 11.6V8q0-.425-.288-.712T12 7t-.712.288T11 8v3.975q0 .2.075.388t.225.337l3.3 3.3q.275.275.7.275T16 16t.275-.7t-.275-.7zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.325 0 5.663-2.337T20 12t-2.337-5.663T12 4T6.337 6.338T4 12t2.338 5.663T12 20"/></symbol><use href="#ai:material-symbols:schedule-outline-rounded"></use>  </svg> </div> <div class="text-sm"> 45  minutes </div> </div> </div> <!-- title --> <div class="relative onload-animation"> <div data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title" class="transition w-full block font-bold mb-3
+                    text-3xl md:text-[2.25rem]/[2.75rem]
+                    text-black/90 dark:text-white/90
+                    md:before:w-1 before:h-5 before:rounded-md before:bg-[var(--primary)]
+                    before:absolute before:top-[0.75rem] before:left-[-1.125rem]
+                "> 社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ </div> </div> <!-- metadata --> <div class="onload-animation"> <div class="flex flex-wrap text-neutral-500 dark:text-neutral-400 items-center gap-4 gap-x-4 gap-y-2 mb-5"> <!-- publish date --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:calendar-today-outline-rounded">   <symbol id="ai:material-symbols:calendar-today-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M5 22q-.825 0-1.412-.587T3 20V6q0-.825.588-1.412T5 4h1V3q0-.425.288-.712T7 2t.713.288T8 3v1h8V3q0-.425.288-.712T17 2t.713.288T18 3v1h1q.825 0 1.413.588T21 6v14q0 .825-.587 1.413T19 22zm0-2h14V10H5zM5 8h14V6H5zm0 0V6z"/></symbol><use href="#ai:material-symbols:calendar-today-outline-rounded"></use>  </svg> </div> <span class="text-50 text-sm font-medium">2026-11-10</span> </div> <!-- update date -->  <!-- categories --> <div class="flex items-center"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:book-2-outline-rounded">   <symbol id="ai:material-symbols:book-2-outline-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="M6 15.325q.35-.175.725-.25T7.5 15H8V4h-.5q-.625 0-1.062.438T6 5.5zM10 15h8V4h-8zm-4 .325V4zM7.5 22q-1.45 0-2.475-1.025T4 18.5v-13q0-1.45 1.025-2.475T7.5 2H18q.825 0 1.413.587T20 4v12.525q0 .2-.162.363t-.588.362q-.35.175-.55.5t-.2.75t.2.763t.55.487t.55.413t.2.562v.25q0 .425-.288.725T19 22zm0-2h9.325q-.15-.35-.237-.712T16.5 18.5q0-.4.075-.775t.25-.725H7.5q-.65 0-1.075.438T6 18.5q0 .65.425 1.075T7.5 20"/></symbol><use href="#ai:material-symbols:book-2-outline-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <a href="/archive/?category=%E3%83%96%E3%83%AD%E3%82%B0" aria-label="View all posts in the ブログ category" class="link-lg transition text-50 text-sm font-medium
+                            hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> ブログ </a> </div> </div> <!-- tags --> <div class="items-center flex"> <div class="meta-icon"> <svg width="1em" height="1em" class="text-xl" data-icon="material-symbols:tag-rounded">   <symbol id="ai:material-symbols:tag-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m9 16l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T6.3 18.8L7 16H4.275q-.5 0-.8-.387T3.3 14.75q.075-.35.35-.55t.625-.2H7.5l1-4H5.775q-.5 0-.8-.387T4.8 8.75q.075-.35.35-.55t.625-.2H9l.825-3.275Q9.9 4.4 10.15 4.2t.6-.2q.475 0 .775.375t.175.825L11 8h4l.825-3.275q.075-.325.325-.525t.6-.2q.475 0 .775.375t.175.825L17 8h2.725q.5 0 .8.387t.175.863q-.075.35-.35.55t-.625.2H16.5l-1 4h2.725q.5 0 .8.388t.175.862q-.075.35-.35.55t-.625.2H15l-.825 3.275q-.075.325-.325.525t-.6.2q-.475 0-.775-.375T12.3 18.8L13 16zm.5-2h4l1-4h-4z"/></symbol><use href="#ai:material-symbols:tag-rounded"></use>  </svg> </div> <div class="flex flex-row flex-nowrap items-center"> <div class="hidden mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E9%80%9A%E7%9F%A5" aria-label="View all posts with the 通知 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> 通知 </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3" aria-label="View all posts with the アーキテクチャ tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> アーキテクチャ </a><div class="mx-1.5 text-[var(--meta-divider)] text-sm">/</div>
+                <a href="/archive/?tag=%E3%83%97%E3%83%83%E3%82%B7%E3%83%A5%E9%80%9A%E7%9F%A5" aria-label="View all posts with the プッシュ通知 tag" class="link-lg transition text-50 text-sm font-medium
+                                hover:text-[var(--primary)] dark:hover:text-[var(--primary)] whitespace-nowrap"> プッシュ通知 </a>  </div> </div> </div> <div class="border-[var(--line-divider)] border-dashed border-b-[1px] mb-5"></div> </div> <!-- always show cover as long as it has one -->  <div data-pagefind-body class="prose dark:prose-invert prose-base !max-w-none custom-md mb-6 markdown-content onload-animation"> <!--<div class="prose dark:prose-invert max-w-none custom-md">--> <!--<div class="max-w-none custom-md">-->  <section><h2 id="はじめに">はじめに<a class="anchor" href="#はじめに"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>社内 SaaS や業務アプリに、利用者への通知を足したくなる場面は多いです。申請が承認された、障害が発生した、期限が近い、といった出来事を、使っている端末へ届けたくなります。</p><p>最初は各アプリから APNs やメール送信 API を直接叩きたくなるものです。件数が少なく、チャネルが1つなら、それで足りることもあります。ただチャネルが増え、「この人にはプッシュ、あの人にはメール」「夜間は送らない」「同じお知らせを二度送らない」が出てきた瞬間に、判定と履歴がアプリ側へ散らばっていきます。洗濯後の靴下と同じで、探せばあるのですが、もう一箇所には揃っていません。</p><p>この記事は、アプリへのプッシュ通知、ブラウザ PWA への Web Push、SMS、メールをまとめて扱う通知基盤を、スクラッチで作るときの設計検討です。自分の運用体験ではなく、公式仕様と一般的な分割の仕方から組み立てています。</p></section>
+<section><h2 id="結論-推奨アーキテクチャの全体像">結論: 推奨アーキテクチャの全体像<a class="anchor" href="#結論-推奨アーキテクチャの全体像"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>推奨は、業務アプリと通知基盤を分け、受付は同期 API、配信はキュー経由のイベント駆動にする構成です（後述の案C）。</p><p>レストランに近い分け方です。会計係が注文を受けて食券を渡すところまでが受付 API で、厨房が食券の列（キュー）を見ながら調理するのがワーカーです。客は窓口で料理の完成まで待たなくてよく、デザート担当が混んでいてもステーキは出せます。仕組みの本体も同じで、アプリが担うのは、「誰に、どのお知らせを、どの緊急度で」を渡すことまでです。基盤が担うのは、宛先の解決、チャネル選定、本文の生成、プロバイダへの配信、結果と履歴の管理です。</p><p>全体は次のように置きます。</p><pre class="mermaid">flowchart LR
+  subgraph apps [業務アプリ]
+    SaaS[社内SaaS]
+    Native[ネイティブアプリ]
+    PWA[PWA / ブラウザ]
+  end
+
+  subgraph platform [通知基盤]
+    API[受付 API]
+    Resolve[宛先解決とチャネル選択]
+    Tpl[テンプレート管理]
+    Q[配信キュー]
+    WPush[プッシュワーカー]
+    WWeb[Web Push ワーカー]
+    WSMS[SMS ワーカー]
+    WMail[メールワーカー]
+    Hist[配信結果と履歴]
+    Pref[設定・同意・静音]
+  end
+
+  subgraph providers [配信プロバイダ]
+    APNs[APNs]
+    FCM[FCM]
+    WPushSvc[Web Push サービス]
+    SMS[SMS プロバイダ]
+    Mail[メール プロバイダ]
+  end
+
+  SaaS --> API
+  Native --> API
+  PWA --> API
+  API --> Resolve
+  Resolve --> Pref
+  Resolve --> Tpl
+  Tpl --> Q
+  Q --> WPush
+  Q --> WWeb
+  Q --> WSMS
+  Q --> WMail
+  WPush --> APNs
+  WPush --> FCM
+  WWeb --> WPushSvc
+  WSMS --> SMS
+  WMail --> Mail
+  WPush --> Hist
+  WWeb --> Hist
+  WSMS --> Hist
+  WMail --> Hist
+  APNs -.-> Hist
+  FCM -.-> Hist
+  SMS -.-> Hist
+  Mail -.-> Hist
+</pre><p>点線は、プロバイダから戻る非同期の結果（トークン失効、バウンス、配信回報）です。受付 API は「受け取った」ことだけを同期で返し、実配信はキューの後ろで進めます。ここが案Cの芯です。</p></section>
+<section><h2 id="通知基盤を構成する要素">通知基盤を構成する要素<a class="anchor" href="#通知基盤を構成する要素"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>基盤を1つの大きな送信関数にまとめない方がよいです。責務ごとに分割すると、チャネル追加と障害切り分けが楽になります。</p><section><h3 id="通知リクエスト受付-api">通知リクエスト受付 API<a class="anchor" href="#通知リクエスト受付-api"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>業務アプリが呼ぶ入口は、できるだけ薄くします。渡す情報の中心は次のとおりです。</p><ul>
+<li>発行元アプリと、業務上の通知種別（例: <code>approval.granted</code>）</li>
+<li>宛先のユーザー ID、またはグループ・ロールのような解決可能な識別子</li>
+<li>テンプレート ID と差し込み変数</li>
+<li>緊急度（通常 / 緊急）</li>
+<li>冪等キー</li>
+<li>任意の希望チャネル。指定しても、最終判断は基盤側が持つ</li>
+</ul><p>冪等キーは、同じ注文番号で二度レジに通しても、料理は一皿だけ出すための番号です。受付 API は、同じキーが来たら新しい通知を増やさず、既存の受付を返します。</p><p>受付 API の同期応答は、受付 ID と状態（受け付けた / 重複のため既存件を返した）で足ります。プロバイダの到達確認まで待ちません。郵便受けに投函したことと、相手の家に届いたことは別です。APNs も Web Push も、受理と端末到達は別の話だからです。</p><p>Apple は APNs をベストエフォートと位置づけ、同一デバイストークンへの通知は再順序されることがある、と書いています。</p><blockquote>
+<p>As a best-effort service, APNs may reorder notifications you send to the same device token.</p>
+</blockquote><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">Sending notification requests to APNs</a></p><p>「送った」と「届いた」を同じ API 応答に混ぜない方が、アプリ側のタイムアウト設計も単純です。</p></section><section><h3 id="宛先解決とチャネル選択">宛先解決とチャネル選択<a class="anchor" href="#宛先解決とチャネル選択"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>受付のあと、基盤は「このユーザーに、今、どのチャネルで送ってよいか」を決めます。同僚への連絡に近い判断です。日中ならチャット、出先ならメール、深夜の雑談は送らず、緊急のときだけ電話する。加えて、電話してほしくないと言われた相手にはかけません。判定に使う材料は次の4つです。</p><ol>
+<li>ユーザー設定。チャネルごとの許可と、通知種別ごとの希望</li>
+<li>同意とオプトアウト。特に SMS とメールは、端末の許可とは別に記録する</li>
+<li>静音時間。通常の通知は延期し、緊急だけ通す、といった例外を種別で持つ</li>
+<li>届く手段があるか。有効なデバイストークン、Web Push 購読、電話番号、メールアドレス</li>
+</ol><p>チャネル選択の流れは後述のフローチャートに置きます。業務アプリが「メールで送れ」と指定しても、オプトアウトや失効済みトークンがあれば送りません。希望はヒントであり、許可の最終判断ではありません。</p></section><section><h3 id="テンプレートとお知らせ内容の管理">テンプレートとお知らせ内容の管理<a class="anchor" href="#テンプレートとお知らせ内容の管理"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>本文を各アプリのコードに埋め込むと、文言修正のたびにリリースが要ります。年賀状の文例と同じで、宛名や一言だけ差し替え、はがき用と手紙用で長さを変える方が楽です。基盤側でテンプレートを持ちます。差し込みが終わった本文を作る作業が、レンダリングです。</p><p>管理単位の目安は次のとおりです。</p><ul>
+<li>テンプレート ID（通知種別と対応させる）</li>
+<li>バージョン。公開中と下書きを分ける。配信時点のバージョンを履歴に残す</li>
+<li>ロケール。ユーザー言語で本文を選ぶ。無いときはフォールバック言語を決めておく</li>
+<li>チャネル別本文。プッシュは短く、メールは件名と本文、SMS はさらに短い、という制約がチャネルごとに違う</li>
+</ul><p>Twilio の Messages リソースでは、送信本文は最大 1,600 文字で、SMS では 160 GSM-7 文字（または 70 UCS-2 文字）を超えるとセグメント分割され、セグメントごとに課金される、と書かれています。根拠は、2026年11月時点の公式ドキュメントです。</p><p>出典: <a href="https://www.twilio.com/docs/messaging/api/message-resource">Messages resource（Twilio）</a></p><p>プッシュ側もサイズ上限があります。APNs の JSON ペイロードは圧縮してはならず、最大 4 KB（4096 バイト）です。VoIP 通知に限っては 5 KB（5120 バイト）まで、と Apple は書いています。</p><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">Sending notification requests to APNs</a></p><p>FCM も HTTP v1 のエラー説明で、ほとんどのメッセージは 4096 バイト、トピック向けは 2048 バイト、と上限を示しています。キーと値の合計です。</p><p>出典: <a href="https://firebase.google.com/docs/cloud-messaging/error-codes">FCM Error Codes</a></p><p>Web Push では、プッシュサービスは 4096 オクテット以下のペイロード本体を拒否してはならない、というのが RFC 8030 の記述です。RFC 8291 は、ヘッダ・パディング・AEAD の膨張を除くと平文は最大 3993 オクテット、と計算しています。</p><p>出典: <a href="https://www.rfc-editor.org/rfc/rfc8030.html">RFC 8030</a> / <a href="https://www.rfc-editor.org/rfc/rfc8291.html">RFC 8291</a></p><p>テンプレート側の工夫は、チャネルごとの文字数を先に抑えておくことです。差し込み変数はエスケープし、未指定の必須変数は送信前に失敗させます。レンダリング失敗の記録先は、プロバイダ障害とは別です。</p></section><section><h3 id="キューとチャネル別ワーカー">キューとチャネル別ワーカー<a class="anchor" href="#キューとチャネル別ワーカー"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>レンダリングまで終わったら、チャネルごとのキューへジョブを投げます。先の厨房の例えどおり、メール担当の遅延でプッシュまで止まる状態は避けたいからです。ワーカーを分ける理由は、障害とレート制限の影響範囲を狭めるためで、ジョブに載せるのは、受付 ID、配信試行 ID、チャネル、宛先エンドポイントの参照、レンダリング済み本文、冪等キー、TTL や優先度です。ワーカーはプロバイダの idiom に合わせて送り、リトライ可能な失敗だけをキューに戻します。</p></section><section><h3 id="配信プロバイダ">配信プロバイダ<a class="anchor" href="#配信プロバイダ"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>ワーカーの向こう側は、自前のプロトコル実装ではなく、既存の配信網です。2026年11月時点の公式情報に沿って、チャネルごとの前提だけ押さえます。</p><p><strong>アプリへのプッシュ（APNs / FCM）</strong></p><p>iOS アプリ向けは APNs が正本です。デバイストークンは、利用者の名前ではなく、いまその端末へ届けるためのロッカー番号に近いものです。引っ越すと、古い番号では届かなくなります。プロバイダは HTTP/2 と TLS 1.2 以降で、開発なら <code>api.sandbox.push.apple.com:443</code>、本番なら <code>api.push.apple.com:443</code> へ POST します。パスは <code>/3/device/&#x3C;device_token></code>。トークン認証では <code>authorization: bearer &#x3C;provider_token></code> と、必須の <code>apns-topic</code> を付けます。<code>apns-push-type</code> は watchOS 6 以降で必須で、その他のプラットフォームでも推奨されています。</p><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">Sending notification requests to APNs</a></p><p>トークン認証の JWT は ES256 で、<code>iat</code> が現在から1時間を超えると、APNs の応答は <code>ExpiredProviderToken</code>（403）です。案内としては、20分に1回より頻繁には更新せず、60分に1回は更新する、というものです。更新しすぎても、放置しすぎても拒否されるので、身分証明書としてはかなり気が気でありません。</p><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns">Establishing a token-based connection to APNs</a></p><p>Android アプリ向けの正本は FCM HTTP v1 です。送信先は登録トークン、トピック、条件など。エンドポイントは <code>POST https://fcm.googleapis.com/v1/projects/{project_id}/messages:send</code> で、認可はサービスアカウントから得た短命の OAuth 2.0 アクセストークン、スコープは <code>https://www.googleapis.com/auth/firebase.messaging</code> です。</p><p>出典: <a href="https://firebase.google.com/docs/cloud-messaging/send/v1-api">Send a message using FCM HTTP v1 API</a></p><p>2026年11月時点の FCM ドキュメントは、登録トークンから Firebase Installation ID（FID）への移行を進めつつ、当面は両方を扱う、と書いています。推奨されている運用は、サーバが FID（またはトークン）と更新時刻を保持し、無効応答が返ったら削除することです。</p><p>出典: <a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">Best practices for FCM registration management</a></p><p>FCM 経由で iOS へ送る構成も公式には存在します。その場合でも、端末側の許可と APNs トークンの寿命は残ります。基盤としては「FCM に全部任せる」か「APNs と FCM をチャネルワーカーで分ける」かを明示しておきたいところです。後者の方が、エラー理由の読み分けはしやすいです。</p><p><strong>ブラウザ PWA への Web Push</strong></p><p>Web Push は、ブラウザの Push API、Service Worker、通知表示、そして IETF の配信プロトコルが組み合わさります。MDN は、購読結果の <code>PushSubscription</code> にエンドポイントと暗号化キーが含まれ、エンドポイントは capability URL なので秘密として扱え、と書いています。</p><blockquote>
+<p>The endpoint for the subscription is a unique capability URL: knowledge of the endpoint is all that is necessary to send a message to your application. The endpoint URL therefore needs to be kept secret, or other applications might be able to send push messages to your application.</p>
+</blockquote><p>出典: <a href="https://developer.mozilla.org/en-US/docs/Web/API/Push_API">Push API - MDN</a></p><p>サーバからそのエンドポイントへ HTTP POST するときの枠組みが RFC 8030 です。TTL ヘッダは必須で、省略するとプッシュサービスは 400 を返します。Urgency は <code>very-low</code> / <code>low</code> / <code>normal</code> / <code>high</code>。Topic を付ければ、未達の同トピック通知を置き換えられます。</p><p>出典: <a href="https://www.rfc-editor.org/rfc/rfc8030.html">RFC 8030</a></p><p>ペイロードの暗号化は RFC 8291 です。内容符号化は <code>aes128gcm</code> で、P-256 上の ECDH と認証用シークレットから鍵を導出します。VAPID（RFC 8292）は、宅配便の受付で身分証明書を見せて、「この購読はうちのサーバだけが使ってよい」と制限する仕組みに近いです。アプリケーションサーバが自分をプッシュサービスへ名乗り、購読を特定のサーバに制限します。署名は P-256 上の ES256。JWT の <code>aud</code> はプッシュリソース URL の origin、<code>exp</code> はリクエストから 24 時間を超えてはなりません。</p><p>出典: <a href="https://www.rfc-editor.org/rfc/rfc8291.html">RFC 8291</a> / <a href="https://www.rfc-editor.org/rfc/rfc8292.html">RFC 8292</a></p><p>Safari / iOS の条件は、チャネル設計に直結します。2026年11月時点の Apple 公式ドキュメントは、Home Screen web apps については iOS 16.4 以降、macOS のウェブページについては Safari 16 かつ macOS 13 以降、と書いています。Apple Developer Program への加入は不要です。許可要求は、ユーザーのジェスチャ直後です。Safari は不可視のプッシュをサポートせず、Service Worker が受け取ったらすぐ通知を出さなければ、許可を取り消します。</p><blockquote>
+<p>Safari doesn’t support invisible push notifications. Present push notifications to the user immediately after your service worker receives them. If you don’t, Safari revokes the push notification permission for your site.</p>
+</blockquote><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers">Sending web push notifications in web apps and browsers</a></p><p>WebKit の記事は、iOS / iPadOS 16.4 で Home Screen web apps に Web Push が入り、macOS では Safari 16.1（macOS Ventura）で同じ標準ベースの Web Push が加わった、と説明しています。iOS 側はホーム画面に追加したウェブアプリからの、ユーザー操作に応じた許可要求が前提です。</p><p>出典: <a href="https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/">Web Push for Web Apps on iOS and iPadOS（WebKit）</a></p><blockquote class="admonition bdm-caution"><span class="bdm-title">CAUTION</span><p>社内 PWA を「ブラウザのタブのまま」使っている利用者には、iOS では Web Push が届かない前提です。2026年11月時点の公式案内は、ホーム画面への追加を条件にしています。代替チャネル（メールやアプリプッシュ）を残します。</p></blockquote><p>Apple の Web Push 向けエラーでは、成功は 201、トークン期限切れは 410、ペイロード過大は 413、同一宛先への過多は 429 です。JWT は1時間に1回より頻繁には更新しない、という記述もあります。</p><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers">Sending web push notifications in web apps and browsers</a></p><p><strong>SMS / メール</strong></p><p>SMS とメールは、プッシュと違い、電話番号やメールアドレスさえあれば、端末のプッシュ許可なしに届く点が違います。その分、同意・オプトアウト・配信停止の扱いが基盤の中心です。代表例として、公式ドキュメントが厚いものを挙げます。プロバイダ選定そのものを勧める趣旨ではありません。</p><p>メールの例が Amazon SES です。使えるのは、コンソール、SMTP、API のいずれかです。複数宛先を1通にまとめた呼び出しが失敗すると、誰にも届かないため、1宛先ずつ送る方がよい、と AWS は書いています。バウンス、苦情、配信などはイベントとして監視でき、フィードバック通知やイベント公開で SNS などへ出せる仕組みです。ハードバウンスや苦情が多いと、送信能力そのものに影響します。</p><p>出典: <a href="https://docs.aws.amazon.com/ses/latest/dg/send-email.html">Set up email sending with Amazon SES</a> / <a href="https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html">Monitoring your Amazon SES sending activity</a></p><p>SMS の例が Twilio と Amazon SNS です。Twilio は <code>POST https://api.twilio.com/2010-04-01/Accounts/{AccountSid}/Messages.json</code> でメッセージを作り、<code>StatusCallback</code> で <code>queued</code> から <code>delivered</code> / <code>undelivered</code> などへ進む状態を受け取れます。</p><p>出典: <a href="https://www.twilio.com/docs/messaging/api/message-resource">Messages resource（Twilio）</a></p><p>Amazon SNS は SMS、メール、モバイルプッシュを扱う A2P の入り口です。2026年11月時点の SNS ドキュメントは、SMS 配信を AWS End User Messaging SMS と連携する形に更新されており、発信元 ID の設定や課金はその側で扱う、と書いています。オプトアウトリストも、この系統の機能として案内されています。</p><p>出典: <a href="https://docs.aws.amazon.com/sns/latest/dg/sns-user-notifications.html">Using Amazon SNS for application-to-person messaging</a> / <a href="https://docs.aws.amazon.com/sns/latest/dg/sns-mobile-phone-number-as-subscriber.html">Mobile text messaging with Amazon SNS</a></p><p>社内通知でも、SMS とメールの同意記録の置き場は基盤です。国や契約ごとの法規制の解釈は、この記事では扱いません。設計としては「送ってよい根拠が残っているか」を配信前に必ず見る、という位置づけにします。</p></section><section><h3 id="配信結果リトライ失敗の扱い">配信結果、リトライ、失敗の扱い<a class="anchor" href="#配信結果リトライ失敗の扱い"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h3><p>ワーカーは、プロバイダ応答を試行履歴に残します。分けるのは、成功、リトライ可能、永続失敗の3つです。</p><p>留守の家のインターホンに近い対応です。応答がなければ少し待ってからやり直し、待ち時間は 1分、2分、4分と伸ばします。これが指数バックオフです。一方、建物が取り壊されていれば、何度押しても届きません。無効トークンへの再送は、こちらに当たります。</p><p>APNs では、200 が成功、410 はトークンがそのトピックで無効、429 は同一デバイストークンへの要求過多です。Apple は、5XX は15分後にバックオフ付きで再試行してよい、一方 <code>BadDeviceToken</code>、<code>DeviceTokenNotForTopic</code>、<code>Forbidden</code>、<code>ExpiredToken</code>、<code>Unregistered</code>、<code>PayloadTooLarge</code> は再送しない、と書いています。<code>TooManyRequests</code> は、遅延しての再試行です。</p><p>出典: <a href="https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns">Handling notification responses from APNs</a></p><p>FCM HTTP v1 では、<code>UNREGISTERED</code>（HTTP 404）は登録が無効なので削除対象です。<code>INVALID_ARGUMENT</code>（HTTP 400）はペイロード不正のこともあり、ペイロードが正しいときだけ登録削除の合図になります。<code>QUOTA_EXCEEDED</code>（429）と <code>UNAVAILABLE</code>（503）は、Retry-After と指数バックオフで再試行します。</p><p>出典: <a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">Best practices for FCM registration management</a> / <a href="https://firebase.google.com/docs/cloud-messaging/error-codes">FCM Error Codes</a></p><p>メールは、ハードバウンスと苦情を抑制リストへ入れ、同じ宛先へ再送しません。SMS は <code>undelivered</code> やキャリア拒否を履歴に残し、原因が番号自体ならエンドポイントを止めます。</p><p>オフライン時の保持は、チャネルごとの違いです。APNs は <code>apns-expiration</code> に応じて最大30日以下ストアし、同一バンドル ID については基本的に1件だけ残す、と書いています。Web Push は TTL で保持期間を提案し、サービス側がそれより短い TTL を返してもよい、という点も公式の説明です。この差は、テンプレートや緊急度の設計へ反映します。</p></section></section>
+<section><h2 id="通知1件が届くまでの流れ">通知1件が届くまでの流れ<a class="anchor" href="#通知1件が届くまでの流れ"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>受付から到達までの同期・非同期の境目は、次のシーケンスです。</p><pre class="mermaid">sequenceDiagram
+  participant App as 業務アプリ
+  participant API as 受付 API
+  participant Pref as 設定と同意
+  participant Tpl as テンプレート
+  participant Q as 配信キュー
+  participant W as チャネルワーカー
+  participant P as プロバイダ
+  participant U as 利用者の端末
+
+  App->>API: 通知リクエスト（冪等キー付き）
+  API->>API: 冪等キーを確認
+  alt 既存の受付と同一
+    API-->>App: 既存の受付 ID
+  else 新規
+    API->>Pref: 宛先解決、同意、静音、チャネル選定
+    Pref-->>API: 配信対象チャネル
+    alt 送れるチャネルがない
+      API->>API: 履歴に記録して終了
+      API-->>App: 受付 ID（対象なし）
+    else 対象あり
+      API->>Tpl: チャネル別に本文を生成
+      Tpl-->>API: レンダリング結果
+      API->>Q: チャネル別ジョブを投入
+      API-->>App: 受付 ID（受け付け済み）
+      Q->>W: ジョブを渡す
+      W->>P: 配信リクエスト
+      P-->>W: 受理またはエラー
+      W->>W: 試行履歴を更新
+      alt リトライ可能
+        W->>Q: 遅延して戻す
+      else トークン失効や永続失敗
+        W->>Pref: エンドポイントを無効化
+      end
+      P-->>U: 端末へ配信（ベストエフォート）
+      P-->>W: バウンスや配信回報（非同期）
+    end
+  end
+</pre><p>アプリが見るのは受付完了までです。到達率や失敗理由を見たいときは、受付 ID で履歴を問い合わせます。食券を持っていれば、厨房の進み具合をあとから見られる、という分け方です。</p></section>
+<section><h2 id="どのユーザーにどのチャネルで送ってよいか">どのユーザーにどのチャネルで送ってよいか<a class="anchor" href="#どのユーザーにどのチャネルで送ってよいか"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>判定は「種別 → 個人設定 → 同意 → 静音 → エンドポイントの生死」の順で固定すると、説明しやすいです。</p><pre class="mermaid">flowchart TD
+  start[通知リクエスト] --> resolve[ユーザーと通知種別を解決]
+  resolve --> consent{同意があり&#x3C;br/>オプトアウトされていないか}
+  consent -->|いいえ| drop[送信せず履歴に残す]
+  consent -->|はい| quiet{静音時間中で&#x3C;br/>通常優先度か}
+  quiet -->|はい| defer[静音終了まで延期]
+  defer --> quiet
+  quiet -->|いいえ| loop[候補チャネルを順に見る]
+  loop --> pref{そのチャネルは&#x3C;br/>許可されているか}
+  pref -->|いいえ| next[次のチャネル]
+  pref -->|はい| ep{有効なエンドポイントが&#x3C;br/>あるか}
+  ep -->|いいえ| next
+  ep -->|はい| enq[そのチャネルのキューへ]
+  next --> more{まだ候補があるか}
+  more -->|はい| loop
+  more -->|いいえ| any{1件以上enqueueしたか}
+  enq --> any
+  any -->|はい| done[受付完了]
+  any -->|いいえ| fallback{フォールバックチャネルを&#x3C;br/>試すか}
+  fallback -->|はい| loop
+  fallback -->|いいえ| drop
+</pre><p>フォールバックは、たとえば「プッシュが無ければメール」のように種別に定義します。全部の種別に同じフォールバックを適用すると、静音の意味が消えるのが難点です。緊急の障害連絡と、お知らせ枠の更新では、通してよいチャネルが違います。</p><p>データモデルの骨格は次のとおりです。テーブル名は例であり、実装の正規化の深さは規模に合わせて構いません。</p><pre class="mermaid">erDiagram
+  USERS ||--o{ DEVICE_ENDPOINTS : has
+  USERS ||--o{ CHANNEL_PREFERENCES : sets
+  USERS ||--o{ CONSENTS : grants
+  USERS ||--o{ QUIET_HOURS : defines
+  USERS ||--o{ NOTIFICATION_REQUESTS : receives
+  NOTIFICATION_CATEGORIES ||--o{ CHANNEL_PREFERENCES : scopes
+  NOTIFICATION_CATEGORIES ||--o{ TEMPLATES : uses
+  TEMPLATES ||--o{ TEMPLATE_VERSIONS : versions
+  TEMPLATE_VERSIONS ||--o{ TEMPLATE_BODIES : localizes
+  NOTIFICATION_REQUESTS ||--o{ DELIVERY_ATTEMPTS : tracks
+  DEVICE_ENDPOINTS ||--o{ DELIVERY_ATTEMPTS : targets
+  TEMPLATE_VERSIONS ||--o{ NOTIFICATION_REQUESTS : renders
+
+  USERS {
+    string user_id PK
+    string locale
+    string email
+    string phone_e164
+    string timezone
+  }
+
+  DEVICE_ENDPOINTS {
+    string endpoint_id PK
+    string user_id FK
+    string channel
+    string app_id
+    text address
+    string platform
+    string status
+    datetime last_seen_at
+  }
+
+  CHANNEL_PREFERENCES {
+    string pref_id PK
+    string user_id FK
+    string category_id FK
+    string channel
+    boolean allowed
+  }
+
+  CONSENTS {
+    string consent_id PK
+    string user_id FK
+    string channel
+    string purpose
+    string status
+    datetime recorded_at
+  }
+
+  QUIET_HOURS {
+    string quiet_id PK
+    string user_id FK
+    time start_local
+    time end_local
+    boolean allow_urgent
+  }
+
+  NOTIFICATION_CATEGORIES {
+    string category_id PK
+    string fallback_channel
+    boolean allow_during_quiet_if_urgent
+  }
+
+  TEMPLATES {
+    string template_id PK
+    string category_id FK
+  }
+
+  TEMPLATE_VERSIONS {
+    string version_id PK
+    string template_id FK
+    int version_no
+    string status
+  }
+
+  TEMPLATE_BODIES {
+    string body_id PK
+    string version_id FK
+    string locale
+    string channel
+    string subject
+    text body
+  }
+
+  NOTIFICATION_REQUESTS {
+    string request_id PK
+    string idempotency_key UK
+    string user_id FK
+    string version_id FK
+    string urgency
+    string status
+    datetime accepted_at
+  }
+
+  DELIVERY_ATTEMPTS {
+    string attempt_id PK
+    string request_id FK
+    string endpoint_id FK
+    string channel
+    string state
+    string provider_message_id
+    text error_code
+    int try_count
+    datetime sent_at
+  }
+</pre><p><code>DEVICE_ENDPOINTS.address</code> には、APNs デバイストークン、FCM の登録トークンまたは FID、Web Push のエンドポイントと暗号鍵、電話番号、メールアドレスが入ります。Web Push のエンドポイントは秘密情報です。チャネルとアドレスの組で一意にし、失効したら <code>status</code> を無効にします。削除せず残すと、後から「なぜ届かなくなったか」を追えます。</p><p><code>CONSENTS</code> と <code>CHANNEL_PREFERENCES</code> は分けた方がよいです。前者は「送ってよいか」の根拠、後者は「どのチャネルを好むか」です。雑誌の購読停止と、単に机の上からどけるのとでは、残すべき記録が違います。SMS を設定画面でオフにすることと、配信停止を申し出ることでも、同じ差があります。</p><p>静音時間は、スマートフォンの「おやすみモード」に近いものです。通常のお知らせは止め、緊急だけ通す、といった例外を種別で持ちます。判定の基準は、ユーザーのタイムゾーンです。基盤のサーバ時刻だけで切ると、海外出張や拠点違いで誤ります。延期ジョブは、静音終了時刻を指定してキューに戻す運用です。その間にオプトアウトされたら、再開時に再判定します。</p></section>
+<section><h2 id="アーキテクチャ案の比較">アーキテクチャ案の比較<a class="anchor" href="#アーキテクチャ案の比較"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>同じ問題に対して、置き方は少なくとも4つです。自分の設計検討では案Cを推奨します。ただし規模と「自前でどこまで持つか」で、案Dが先に妥当なこともあります。</p><p>身近な郵便に例えると、次のような違いです。案Aは部署ごとに郵便を出し、台帳も別々に持つやり方。案Bは共通の窓口にまとめたものの、手紙が相手のポストに入るまで窓口の前で待ち続けるやり方。案Cは窓口で受付票だけをもらい、配達は後ろの作業場で進めるやり方。案Dは、配達そのものを専門の業者（Novu のような製品）に任せるやり方です。表の中身は、この違いを観点ごとに並べています。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>観点</th><th>案A: 各アプリに直接実装</th><th>案B: 共通通知サービスの同期 API</th><th>案C: キュー経由のイベント駆動（推奨）</th><th>案D: SaaS / OSS の通知基盤を使う</th></tr></thead><tbody><tr><td>概要</td><td>各アプリが APNs / FCM / メールなどを直接呼ぶ</td><td>共通サービスを置き、呼出し側は応答で配信完了まで待つ</td><td>共通の受付 API と、チャネル別キュー・ワーカーに分ける</td><td>Novu のような通知基盤をクラウド利用、またはセルフホストする</td></tr><tr><td>向く場面</td><td>アプリが1つ、チャネルが1つ、失敗処理が単純</td><td>チャネルはまとめたいが、件数が少なく待ち時間が許容できる</td><td>複数アプリ・複数チャネル、再試行と履歴が必要</td><td>自前実装より、既存のワークフローとプロバイダ接続を先行させたい</td></tr><tr><td>強み</td><td>構成が小さく、初期は早い</td><td>呼び出し側の流れが一本に見える</td><td>受付と配信を分離できる。障害とレート制限をチャネル単位で隔離できる</td><td>ワークフロー、購読者、チャネル、プロバイダ接続といった概念が既にある</td></tr><tr><td>弱み</td><td>設定・同意・履歴がアプリごとに分かれる。チャネル追加のたびに再実装になる</td><td>プロバイダ遅延が API の待ち時間になる。リトライと重複排除が呼び出し側に漏れやすい</td><td>基盤自体の運用（キュー、ワーカー、スキーマ）が増える</td><td>製品のモデルに寄せることになる。セルフホストなら構成要素の運用も残る</td></tr><tr><td>設定と履歴</td><td>横断しにくい</td><td>共通化できるが、同期の境界が太い</td><td>共通化しやすく、試行単位の履歴を残しやすい</td><td>製品の購読者・設定・ログに乗せる。足りない項目は自前で足す</td></tr><tr><td>障害の範囲</td><td>そのアプリの送信処理に閉じる</td><td>サービス全体の同期処理が止まりやすい</td><td>ワーカー単位に閉じやすい</td><td>利用サービス、またはセルフホストしたコンポーネントの範囲</td></tr></tbody></table><p>案Aは、試作や単一チャネルなら妥当です。最初から捨てる必要はありません。ただし「次のアプリでも同じ通知を出す」が分かった時点で、設定と履歴の置き場を先に外へ出します。</p><p>案Bは、見た目は案Cに近いです。違うのは、受付の HTTP 応答の中でプロバイダ呼び出しまで終える点です。APNs のコネクション再利用や、SES の同期 API、Twilio の受付までは待ってもよいように見えます。ただ、トークン失効の後処理、429 のバックオフ、メールのバウンスはもともと非同期です。同期 API の中にリトライを積むと、タイムアウトと二重送信が同時に起きます。窓口の前で立ち尽くす時間が、先に障害になりかねません。</p><p>案Cは、同期の範囲を「妥当性検証、冪等、チャネル決定、enqueue」までに切ります。プロバイダ固有の事情はワーカーに閉じ、社内向けでも、障害連絡がメール遅延に巻き込まれない、という切り方が効きます。</p><p>案Dの代表として、公式ドキュメントを確認したのが Novu です。Novu は in-app、メール、SMS、プッシュ、チャットを、ワークフローとトリガー、購読者、チャネル、プロバイダ連携で扱う、と説明されています。アプリケーションが API にイベントを送り、購読者を解決してステップを実行し、連携先または Inbox コンポーネントへ届ける流れです。ステップ失敗時は、それ以前のステップをやり直さずに再試行する、とされています。セルフホストの構成要素として案内されているのは、API、Worker、WebSocket、Dashboard に加え、MongoDB、Redis（キュー用は AOF 推奨）、オブジェクトストレージです。クラウド版とコミュニティ版で使える機能に差がある点は、公式が見比べ用のページを用意しています。</p><p>出典: <a href="https://docs.novu.co/platform/how-novu-works">How Novu Works</a> / <a href="https://docs.novu.co/community/self-hosting-novu/overview">Self-Host Novu</a></p><p>案Dを選んでも、この記事で書いた責務の線引きは残ります。どこに持つかは、業務イベントの意味、冪等キー、社内の同意記録、静音の例外について、自分たちで決める話です。逆に、案Cで始めたあとに配信ワーカーだけ製品へ寄せる、という進め方もできます。中心は「受付と配信を分け、設定と履歴を一箇所に持つ」ことです。</p></section>
+<section><h2 id="システム分担">システム分担<a class="anchor" href="#システム分担"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>線を引かないまま作ると、アプリ側がテンプレートを持ち、基盤側が宛先の業務意味を解釈する、といったねじれが起きます。推奨する分担は次のとおりです。</p><p>業務アプリ側が持つもの:</p><ul>
+<li>出来事が通知対象かどうか、という業務判断</li>
+<li>業務上の宛先（申請者、承認者、その部署のメンバー）。ユーザー ID までの解決はアプリまたは ID 基盤</li>
+<li>テンプレート ID と差し込み変数の値。変数の意味はアプリが知っている</li>
+<li>緊急度と冪等キー。同じ承認イベントを二度処理してもキーが同じになるようにする</li>
+<li>端末での許可要求と、トークン・購読情報の登録。プッシュ許可ダイアログは各クライアントの仕事です</li>
+</ul><p>通知基盤側が持つもの:</p><ul>
+<li>ユーザー ID からエンドポイントへの解決</li>
+<li>設定、同意、オプトアウト、静音時間の適用</li>
+<li>テンプレートの版管理、多言語、チャネル別本文、レンダリング</li>
+<li>キュー、ワーカー、プロバイダ認証情報、レート制限</li>
+<li>配信試行の履歴、リトライ、失効したトークンの無効化、抑制リスト</li>
+</ul><p>クライアント（ネイティブアプリ、PWA）は、許可が取れたらエンドポイントを基盤へ登録し、更新と削除も同じ経路で送ります。FCM の公式案内で推奨されているのは、サーバが登録とタイムスタンプを保持し、起動のたびに最新を上げるやり方です。Android では 270 日間非接続の登録を期限切れとして収集する、一方 iOS では下位のプッシュサービスに同等の 270 日ルールは無い、とも書かれています。2026年11月時点の記述です。</p><p>出典: <a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">Best practices for FCM registration management</a></p><p>ID 基盤（社員マスタや IdP）は、メールアドレスや在職状態の正本になり得ます。通知基盤はそれをコピーして持ち、退職やアドレス変更を取り込み、配信前に無効な利用者へ送らないようにします。在職状態の正本の置き場は、通知基盤だけにはしません。</p><p>プロバイダアカウント（APNs キー、FCM サービスアカウント、SMS / メールの認証情報）は基盤の管轄です。アプリごとにキーを持つと、ローテーションと監査が壊れます。</p></section>
+<section><h2 id="運用で詰まりやすいところ">運用で詰まりやすいところ<a class="anchor" href="#運用で詰まりやすいところ"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>設計より先に決めたいのは、運用で壊れやすい点です。</p><p><strong>冪等キーと重複送信</strong></p><p>受付 API は、同じ冪等キーのリクエストを同じ受付として返します。キーの範囲は、発行元アプリと通知種別を含めて一意です。リトライはアプリだけでなく、キューの at-least-once 配信でも起きます。ワーカー側の確認対象は、受付 ID とチャネルとエンドポイントの組で、「すでに受理済みのプロバイダメッセージがあるか」です。</p><p>プッシュには、重複をある程度畳む仕組みもあります。APNs の <code>apns-collapse-id</code> は 64 バイト以下で、同じ値の通知をまとめるために使います。Web Push の Topic は最大 32 文字（URL / filename-safe な Base64）です。ただしこれは未達分の置き換えであり、冪等キーの代替にはしません。</p><p><strong>レート制限</strong></p><p>制限は少なくとも3段あります。基盤がユーザーや種別ごとにかける上限、プロバイダが返す 429 / <code>QUOTA_EXCEEDED</code>、チャネル固有の同時接続やストリーム数です。Apple は同一デバイストークンへの過多を 429 <code>TooManyRequests</code> とし、Web Push でも同一宛先への応答待ちリクエストを抑えよ、と書いています。FCM は対象ごとのクォータ超過に指数バックオフ（初期待ちの目安として1分）を案内しています。単一デバイス向けの具体的な通数上限は、この記事では未確認です。</p><p>ワーカーは、チャネル全体を止めるのではなく、対象トークンや宛先ごとに遅延します。バーストを一接続に集中させない、という APNs の案内は、接続プールの設計にも効く内容です。</p><p><strong>トークン失効</strong></p><p>無効になったトークンへ送り続けると、失敗が増え、統計も歪みます。引っ越し済みの住所へ郵便を出し続けるようなものです。APNs の 410 <code>Unregistered</code> / <code>ExpiredToken</code>、400 <code>BadDeviceToken</code>、FCM の <code>UNREGISTERED</code>、Web Push の 410 を受けたら、そのエンドポイントは無効化の対象です。付け直しは、クライアントが新しいトークンを上げてきたときだけ、同じユーザーに対して行います。</p><p>Web Push 側の変化は、<code>pushsubscriptionchange</code> による購読の入れ替わりです。MDN も、失効や有効期限が近いときにこのイベントが起きる、と書いています。用意したいのは、PWA 側から新しい購読を基盤へ送る経路です。</p><p>出典: <a href="https://developer.mozilla.org/en-US/docs/Web/API/Push_API">Push API - MDN</a></p><p><strong>送信履歴</strong></p><p>履歴は、受付1件と、チャネルごとの試行を分けて残します。残す項目の中心は、受付時刻、テンプレートのバージョン、選んだチャネル、プロバイダのメッセージ ID、応答コード、最終状態です。本文そのものを長く保管するかは、個人情報と保管期間の方針で決めます。少なくとも「どの版の、どのチャネル向け本文を使ったか」は追えるようにします。</p><p>メールのオープンやクリック、SMS の <code>delivered</code> は、プッシュの「受理」より後ろの信号です。ダッシュボードで同じ「到達」という言葉に混ぜない方がよいです。社内向けでも、障害連絡が届いていなかった切り分けには、この差が要ります。</p><p><strong>そのほか</strong></p><p>APNs は同一デバイスへ、オフライン時にバンドル ID あたり原則1件しか残しません。連続した更新通知は、collapse か、最新だけ意味がある設計にします。Safari 向け Web Push は不可視プッシュが使えないので、サイレント同期用途には使いません。SES のレンダリング失敗や拒否は、送信ワーカーのリトライ対象から外します。</p></section>
+<section><h2 id="どこから作るか">どこから作るか<a class="anchor" href="#どこから作るか"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>全部を一度に作らなくても大丈夫です。最初から全チャネルを揃えると、最初の通知より先に、設計書だけが厚くなりがちです。自分の設計検討では、次の順が負荷に対して釣り合います。</p><p>最初に、受付 API、冪等キー、ユーザーとエンドポイント、試行履歴を置きます。チャネルはメールかプッシュの1本でよいです。次に設定、同意、静音、チャネル選択を入れます。そのあと移すのは、テンプレートの版とロケール、チャネル別本文です。最後に SMS や Web Push をワーカーとして足します。</p><p>案Aで始まっているなら、まず履歴と冪等だけでも共通サービスへ出すと、あとから案Cへ運びやすいです。最初から案Dの製品を置くなら、業務アプリが渡すペイロードと、社内の同意・静音をどこに持つかだけは、導入前に決めておきます。</p><p>覚えておくなら、この3点で足ります。</p><ul>
+<li>アプリは出来事を渡し、基盤がチャネルと本文と配信を持つ</li>
+<li>受付は同期、配信はキュー。到達は履歴で追う</li>
+<li>送ってよいかの根拠（設定、同意、オプトアウト、静音、有効な宛先）を、送信の直前にもう一度見る</li>
+</ul><p>仕様の細部は変わります。実装前に、末尾の公式ドキュメントをその時点の版で読み直してください。</p></section>
+<section><h2 id="参考">参考<a class="anchor" href="#参考"><span class="anchor-icon" data-pagefind-ignore="">#</span></a></h2><p>いずれも、執筆時点（2026年11月）に開いて内容を確認したページです。</p><ul>
+<li><a href="https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns">Sending notification requests to APNs</a></li>
+<li><a href="https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns">Establishing a token-based connection to APNs</a></li>
+<li><a href="https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns">Handling notification responses from APNs</a></li>
+<li><a href="https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers">Sending web push notifications in web apps and browsers</a></li>
+<li><a href="https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/">Web Push for Web Apps on iOS and iPadOS（WebKit）</a></li>
+<li><a href="https://firebase.google.com/docs/cloud-messaging/send/v1-api">Send a message using FCM HTTP v1 API</a></li>
+<li><a href="https://firebase.google.com/docs/cloud-messaging/manage-tokens">Best practices for FCM registration management</a></li>
+<li><a href="https://firebase.google.com/docs/cloud-messaging/error-codes">FCM Error Codes</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Push_API">Push API（MDN）</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8030.html">RFC 8030: Generic Event Delivery Using HTTP Push</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8291.html">RFC 8291: Message Encryption for Web Push</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8292.html">RFC 8292: Voluntary Application Server Identification (VAPID) for Web Push</a></li>
+<li><a href="https://docs.aws.amazon.com/ses/latest/dg/send-email.html">Set up email sending with Amazon SES</a></li>
+<li><a href="https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html">Monitoring your Amazon SES sending activity</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-user-notifications.html">Using Amazon SNS for application-to-person messaging</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-mobile-phone-number-as-subscriber.html">Mobile text messaging with Amazon SNS</a></li>
+<li><a href="https://www.twilio.com/docs/messaging/api/message-resource">Messages resource（Twilio）</a></li>
+<li><a href="https://docs.novu.co/platform/how-novu-works">How Novu Works</a></li>
+<li><a href="https://docs.novu.co/community/self-hosting-novu/overview">Self-Host Novu</a></li>
+</ul></section>  </div> <script type="module">document.addEventListener("click",function(s){const t=s.target;if(t&&t.classList.contains("copy-btn")){const c=t.closest("pre")?.querySelector("code"),i=Array.from(c?.querySelectorAll(".code:not(summary *)")??[]).map(e=>e.textContent).map(e=>e===`
+`?"":e).join(`
+`);navigator.clipboard.writeText(i);const o=t.getAttribute("data-timeout-id");o&&clearTimeout(parseInt(o)),t.classList.add("success");const n=setTimeout(()=>{t.classList.remove("success")},1e3);t.setAttribute("data-timeout-id",n.toString())}});</script> <div class="relative transition overflow-hidden bg-[var(--license-block-bg)] py-5 px-6 mb-6 rounded-xl license-container onload-animation"> <div class="transition font-bold text-black/75 dark:text-white/75"> 社内SaaS・社内アプリ向け通知基盤をスクラッチ開発するときのアーキテクチャ </div> <a href="https://tutttuwi.github.io/posts/2026-11-10_通知基盤アーキテクチャ/" class="link text-[var(--primary)]"> https://tutttuwi.github.io/posts/2026-11-10_通知基盤アーキテクチャ/ </a> <div class="flex gap-6 mt-2"> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">Author</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">Tomoaki Tsutsui</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">Published at</div> <div class="transition text-black/75 dark:text-white/75 line-clamp-2">2026-11-10</div> </div> <div> <div class="transition text-black/30 dark:text-white/30 text-sm">License</div> <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" class="link text-[var(--primary)] line-clamp-2">CC BY-NC-SA 4.0</a> </div> </div> <svg width="0.97em" height="1em" class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-black/5 dark:text-white/5" data-icon="fa6-brands:creative-commons">   <symbol id="ai:fa6-brands:creative-commons" viewBox="0 0 496 512"><path fill="currentColor" d="m245.83 214.87l-33.22 17.28c-9.43-19.58-25.24-19.93-27.46-19.93c-22.13 0-33.22 14.61-33.22 43.84c0 23.57 9.21 43.84 33.22 43.84c14.47 0 24.65-7.09 30.57-21.26l30.55 15.5c-6.17 11.51-25.69 38.98-65.1 38.98c-22.6 0-73.96-10.32-73.96-77.05c0-58.69 43-77.06 72.63-77.06c30.72-.01 52.7 11.95 65.99 35.86m143.05 0l-32.78 17.28c-9.5-19.77-25.72-19.93-27.9-19.93c-22.14 0-33.22 14.61-33.22 43.84c0 23.55 9.23 43.84 33.22 43.84c14.45 0 24.65-7.09 30.54-21.26l31 15.5c-2.1 3.75-21.39 38.98-65.09 38.98c-22.69 0-73.96-9.87-73.96-77.05c0-58.67 42.97-77.06 72.63-77.06c30.71-.01 52.58 11.95 65.56 35.86M247.56 8.05C104.74 8.05 0 123.11 0 256.05c0 138.49 113.6 248 247.56 248c129.93 0 248.44-100.87 248.44-248c0-137.87-106.62-248-248.44-248m.87 450.81c-112.54 0-203.7-93.04-203.7-202.81c0-105.42 85.43-203.27 203.72-203.27c112.53 0 202.82 89.46 202.82 203.26c-.01 121.69-99.68 202.82-202.84 202.82"/></symbol><use href="#ai:fa6-brands:creative-commons"></use>  </svg> </div> </div> </div> <div class="flex flex-col md:flex-row justify-between mb-4 gap-4 overflow-hidden w-full"> <a href="/posts/2026-11-11_github-artifact容量上限/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-start gap-4"> <svg width="1em" height="1em" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-left-rounded">   <symbol id="ai:material-symbols:chevron-left-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m10.8 12l3.9 3.9q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-4.6-4.6q-.15-.15-.212-.325T8.425 12t.063-.375t.212-.325l4.6-4.6q.275-.275.7-.275t.7.275t.275.7t-.275.7z"/></symbol><use href="#ai:material-symbols:chevron-left-rounded"></use>  </svg> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> GitHub 無料プランで Pages デプロイが成果物ストレージ上限に当たったときの対処 </div> </div> </a> <a href="/posts/2026-08-11_open-ralph-wiggum/" class="w-full font-bold overflow-hidden active:scale-95"> <div class="btn-card rounded-2xl w-full h-[3.75rem] max-w-full px-4 flex items-center !justify-end gap-4"> <div class="overflow-hidden transition overflow-ellipsis whitespace-nowrap max-w-[calc(100%_-_3rem)] text-black/75 dark:text-white/75"> Open Ralph Wiggum を読んでわかったこと — 外側の while ループでエージェントを回す </div> <svg width="1em" height="1em" viewBox="0 0 24 24" class="text-[2rem] text-[var(--primary)]" data-icon="material-symbols:chevron-right-rounded">   <use href="#ai:material-symbols:chevron-right-rounded"></use>  </svg> </div> </a> </div>  <div class="footer col-span-2 onload-animation hidden lg:block"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> Tomoaki Tsutsui. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br> <!--
+        Powered by
+        <a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+        <a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a>
+        --> </div> </div> </div> </div> </main> <div class="footer col-span-2 onload-animation block lg:hidden"> <!--<div class="border-t border-[var(&#45;&#45;primary)] mx-16 border-dashed py-8 max-w-[var(&#45;&#45;page-width)] flex flex-col items-center justify-center px-6">--><div class="transition border-t border-black/10 dark:border-white/15 my-10 border-dashed mx-32"></div> <!--<div class="transition bg-[oklch(92%_0.01_var(&#45;&#45;hue))] dark:bg-black rounded-2xl py-8 mt-4 mb-8 flex flex-col items-center justify-center px-6">--> <div class="transition border-dashed border-[oklch(85%_0.01_var(--hue))] dark:border-white/15 rounded-2xl mb-12 flex flex-col items-center justify-center px-6"> <div class="transition text-50 text-sm text-center">
+&copy; <span id="copyright-year">2026</span> Tomoaki Tsutsui. All Rights Reserved. /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/rss.xml">RSS</a> /
+<a class="transition link text-[var(--primary)] font-medium" target="_blank" href="/sitemap-index.xml">Sitemap</a><br> <!--
+        Powered by
+        <a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://astro.build">Astro</a> &
+        <a class="transition link text-[var(--primary)] font-medium" target="_blank" href="https://github.com/saicaca/fuwari">Fuwari</a>
+        --> </div> </div> </div> </div> <!-- There can't be a filter on parent element, or it will break `fixed` --><div class="back-to-top-wrapper hidden lg:block" data-astro-cid-eymb5ayk> <div id="back-to-top-btn" class="back-to-top-btn hide flex items-center rounded-2xl overflow-hidden transition" onclick="backToTop()" data-astro-cid-eymb5ayk> <button aria-label="Back to Top" class="btn-card h-[3.75rem] w-[3.75rem]" data-astro-cid-eymb5ayk> <svg width="1em" height="1em" class="mx-auto" data-astro-cid-eymb5ayk="true" data-icon="material-symbols:keyboard-arrow-up-rounded">   <symbol id="ai:material-symbols:keyboard-arrow-up-rounded" viewBox="0 0 24 24"><path fill="currentColor" d="m12 10.8l-3.9 3.9q-.275.275-.7.275t-.7-.275t-.275-.7t.275-.7l4.6-4.6q.3-.3.7-.3t.7.3l4.6 4.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275z"/></symbol><use href="#ai:material-symbols:keyboard-arrow-up-rounded"></use>  </svg> </button> </div> </div>  <script>
+function backToTop() {
+    window.scroll({ top: 0, behavior: 'smooth' });
+}
+</script> </div> </div>  <div class="absolute w-full z-0 hidden 2xl:block"> <div class="relative max-w-[var(--page-width)] mx-auto"> <!-- TOC component --> <div id="toc-wrapper" class="hidden lg:block transition absolute top-0 -right-[var(--toc-width)] w-[var(--toc-width)] items-center"> <div id="toc-inner-wrapper" class="fixed top-14 w-[var(--toc-width)] h-[calc(100vh_-_20rem)] overflow-y-scroll overflow-x-hidden hide-scrollbar"> <div id="toc" class="w-full h-full transition-swup-fade "> <div class="h-8 w-full"></div> <table-of-contents class="group"><a href="#はじめに" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">1</div><div class="transition text-sm text-50">はじめに</div></a><a href="#結論-推奨アーキテクチャの全体像" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">2</div><div class="transition text-sm text-50">結論: 推奨アーキテクチャの全体像</div></a><a href="#通知基盤を構成する要素" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">3</div><div class="transition text-sm text-50">通知基盤を構成する要素</div></a><a href="#通知リクエスト受付-api" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">通知リクエスト受付 API</div></a><a href="#宛先解決とチャネル選択" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">宛先解決とチャネル選択</div></a><a href="#テンプレートとお知らせ内容の管理" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">テンプレートとお知らせ内容の管理</div></a><a href="#キューとチャネル別ワーカー" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">キューとチャネル別ワーカー</div></a><a href="#配信プロバイダ" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">配信プロバイダ</div></a><a href="#配信結果リトライ失敗の扱い" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold ml-4"><div class="transition w-2 h-2 rounded-[0.1875rem] bg-[var(--toc-badge-bg)]"></div></div><div class="transition text-sm text-50">配信結果、リトライ、失敗の扱い</div></a><a href="#通知1件が届くまでの流れ" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">4</div><div class="transition text-sm text-50">通知1件が届くまでの流れ</div></a><a href="#どのユーザーにどのチャネルで送ってよいか" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">5</div><div class="transition text-sm text-50">どのユーザーにどのチャネルで送ってよいか</div></a><a href="#アーキテクチャ案の比較" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">6</div><div class="transition text-sm text-50">アーキテクチャ案の比較</div></a><a href="#システム分担" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">7</div><div class="transition text-sm text-50">システム分担</div></a><a href="#運用で詰まりやすいところ" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">8</div><div class="transition text-sm text-50">運用で詰まりやすいところ</div></a><a href="#どこから作るか" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">9</div><div class="transition text-sm text-50">どこから作るか</div></a><a href="#参考" class="px-2 flex gap-2 relative transition w-full min-h-9 rounded-xl
+        hover:bg-[var(--toc-btn-hover)] active:bg-[var(--toc-btn-active)] py-2
+    "><div class="transition w-5 h-5 shrink-0 rounded-lg text-xs flex items-center justify-center font-bold bg-[var(--toc-badge-bg)] text-[var(--btn-content)]">10</div><div class="transition text-sm text-50">参考</div></a><div id="active-indicator" style="opacity: 0" class="-z-10 absolute bg-[var(--toc-btn-hover)] left-0 right-0 rounded-xl transition-all group-hover:bg-transparent border-2 border-[var(--toc-btn-hover)] group-hover:border-[var(--toc-btn-active)] border-dashed"></div></table-of-contents><script type="module">class l extends HTMLElement{tocEl=null;visibleClass="visible";observer;anchorNavTarget=null;headingIdxMap=new Map;headings=[];sections=[];tocEntries=[];active=[];activeIndicator=null;constructor(){super(),this.observer=new IntersectionObserver(this.markVisibleSection,{threshold:0})}markVisibleSection=t=>{t.forEach(e=>{const i=e.target.children[0]?.getAttribute("id"),s=i?this.headingIdxMap.get(i):void 0;s!=null&&(this.active[s]=e.isIntersecting),e.isIntersecting&&this.anchorNavTarget==e.target.firstChild&&(this.anchorNavTarget=null)}),this.active.includes(!0)||this.fallback(),this.update()};toggleActiveHeading=()=>{let t=this.active.length-1,e=this.active.length-1,i=-1;for(;t>=0&&!this.active[t];)this.tocEntries[t].classList.remove(this.visibleClass),t--;for(;t>=0&&this.active[t];)this.tocEntries[t].classList.add(this.visibleClass),e=Math.min(e,t),i=Math.max(i,t),t--;for(;t>=0;)this.tocEntries[t].classList.remove(this.visibleClass),t--;if(e>i)this.activeIndicator?.setAttribute("style","opacity: 0");else{let s=this.tocEl?.getBoundingClientRect().top||0,n=this.tocEl?.scrollTop||0,o=this.tocEntries[e].getBoundingClientRect().top-s+n,c=this.tocEntries[i].getBoundingClientRect().bottom-s+n;this.activeIndicator?.setAttribute("style",`top: ${o}px; height: ${c-o}px`)}};scrollToActiveHeading=()=>{if(this.anchorNavTarget||!this.tocEl)return;const t=document.querySelectorAll(`#toc .${this.visibleClass}`);if(!t.length)return;const e=t[0],i=t[t.length-1],s=this.tocEl.clientHeight;let n;i.getBoundingClientRect().bottom-e.getBoundingClientRect().top<.9*s?n=e.offsetTop-32:n=i.offsetTop-s*.8,this.tocEl.scrollTo({top:n,left:0,behavior:"smooth"})};update=()=>{requestAnimationFrame(()=>{this.toggleActiveHeading(),this.scrollToActiveHeading()})};fallback=()=>{if(this.sections.length)for(let t=0;t<this.sections.length;t++){let e=this.sections[t].getBoundingClientRect().top,i=this.sections[t].getBoundingClientRect().bottom;if(this.isInRange(e,0,window.innerHeight)||this.isInRange(i,0,window.innerHeight)||e<0&&i>window.innerHeight)this.markActiveHeading(t);else if(e>window.innerHeight)break}};markActiveHeading=t=>{this.active[t]=!0};handleAnchorClick=t=>{const e=t.composedPath().find(i=>i instanceof HTMLAnchorElement);if(e){const i=decodeURIComponent(e.hash?.substring(1)),s=this.headingIdxMap.get(i);s!==void 0?this.anchorNavTarget=this.headings[s]:this.anchorNavTarget=null}};isInRange(t,e,i){return e<t&&t<i}connectedCallback(){const t=document.querySelector(".prose");t?t.addEventListener("animationend",()=>{this.init()},{once:!0}):console.debug("Animation element not found")}init(){if(this.tocEl=document.getElementById("toc-inner-wrapper"),!!this.tocEl&&(this.tocEl.addEventListener("click",this.handleAnchorClick,{capture:!0}),this.activeIndicator=document.getElementById("active-indicator"),this.tocEntries=Array.from(document.querySelectorAll("#toc a[href^='#']")),this.tocEntries.length!==0)){this.sections=new Array(this.tocEntries.length),this.headings=new Array(this.tocEntries.length);for(let t=0;t<this.tocEntries.length;t++){const e=decodeURIComponent(this.tocEntries[t].hash?.substring(1)),i=document.getElementById(e),s=i?.parentElement;i instanceof HTMLElement&&s instanceof HTMLElement&&(this.headings[t]=i,this.sections[t]=s,this.headingIdxMap.set(e,t))}this.active=new Array(this.tocEntries.length).fill(!1),this.sections.forEach(t=>this.observer.observe(t)),this.fallback(),this.update()}}disconnectedCallback(){this.sections.forEach(t=>this.observer.unobserve(t)),this.observer.disconnect(),this.tocEl?.removeEventListener("click",this.handleAnchorClick)}}customElements.get("table-of-contents")||customElements.define("table-of-contents",l);</script> <div class="h-8 w-full"></div> </div> </div> </div> <!-- #toc needs to exist for Swup to work normally -->  </div> </div>  <!-- increase the page height during page transition to prevent the scrolling animation from jumping --> <div id="page-height-extend" class="hidden h-[300vh]" data-astro-cid-sckkx6r4 style="--bannerOffset: 15vh;--banner-height-home: 65vh;--banner-height: 35vh;--configHue: 250;--page-width: 75rem;"></div>  <script type="module" src="/_astro/Layout.astro_astro_type_script_index_0_lang.DAHrxWCB.js"></script> <script type="module" src="/_astro/Layout.astro_astro_type_script_index_1_lang.CgppwRme.js"></script></body></html> <script type="module" src="/_astro/MainGridLayout.astro_astro_type_script_index_0_lang.Bh7a_wp2.js"></script>
