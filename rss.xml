@@ -2816,6 +2816,477 @@ final ScrollController _scrollController = .new(); // ScrollController()
 &lt;li&gt;&lt;a href=&quot;https://docs.flutter.dev/tools/hot-reload&quot;&gt;Hot reload&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a href=&quot;https://docs.flutter.dev/ui/dot-shorthands&quot;&gt;Dot shorthands in Flutter&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
+</content:encoded></item><item><title>CNCFプロダクトルールについて</title><link>https://noccalabs.com/posts/2026-05-25_cncf%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-05-25_cncf%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6/</guid><description>CNCFのOSSプロダクトにおけるルールをまとめる</description><pubDate>Sun, 24 May 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
+&lt;p&gt;Cloud Native Computing Foundation や Open Source Security Foundation の文脈では、単に「SBOMを作る」だけではなく、&lt;strong&gt;ソフトウェアサプライチェーン全体の透明性・再現性・検証可能性&lt;/strong&gt;が重要視されています。&lt;/p&gt;
+&lt;p&gt;特にCNCFプロジェクトや、CNCF準拠を意識したOSSでは、以下のような観点が求められます。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;CNCF系OSSで求められるSBOM管理&lt;/h1&gt;
+&lt;h2&gt;1. SBOM生成（ほぼ必須レベル）&lt;/h2&gt;
+&lt;p&gt;SBOM（Software Bill of Materials）は、&lt;br /&gt;
+「このソフトウェアに何のOSS・ライブラリが含まれているか」&lt;br /&gt;
+を機械可読で表現するものです。&lt;/p&gt;
+&lt;p&gt;CNCFのSupply Chain Best Practicesでは：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;リリース時にSBOMを生成&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;build時に自動生成&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;immutable（改ざん不可）&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;署名付き&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;artifactと紐づけ&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;が推奨されています。 (&lt;a href=&quot;https://contribute.cncf.io/projects/best-practices/security/supply-chain/supply-chain-best-practices/?utm_source=chatgpt.com&quot;&gt;CNCF Contributors&lt;/a&gt;)&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;CNCF系でよく使われるSBOMフォーマット&lt;/h1&gt;
+&lt;p&gt;主流は以下です。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;フォーマット&lt;/th&gt;
+&lt;th&gt;特徴&lt;/th&gt;
+&lt;th&gt;主用途&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;SPDX&lt;/td&gt;
+&lt;td&gt;ライセンス・法務に強い&lt;/td&gt;
+&lt;td&gt;Linux Foundation系&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;CycloneDX&lt;/td&gt;
+&lt;td&gt;脆弱性・セキュリティに強い&lt;/td&gt;
+&lt;td&gt;OWASP系&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;OpenSSFでは「両方対応」が理想とされています。 (&lt;a href=&quot;https://openssf.org/tag/spdx-cyclonedx-standards/?utm_source=chatgpt.com&quot;&gt;OpenSSF&lt;/a&gt;)&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;一般的なSBOM運用フロー&lt;/h1&gt;
+&lt;pre&gt;&lt;code&gt;GitHub Actions
+   ↓
+Build
+   ↓
+SBOM生成 (Syft / Trivy / bom / osv-scanner)
+   ↓
+署名 (cosign/sigstore)
+   ↓
+Release Artifactへ添付
+   ↓
+Dependency-Track等へ登録
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h1&gt;CNCF/OSSで重要視されるSBOM以外のルール&lt;/h1&gt;
+&lt;p&gt;ここがかなり重要です。&lt;/p&gt;
+&lt;p&gt;実際には、&lt;br /&gt;
+「SBOMだけ出しても不十分」&lt;br /&gt;
+という考え方です。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;1. SLSA準拠（超重要）&lt;/h1&gt;
+&lt;p&gt;Supply-chain Levels for Software Artifacts は、&lt;br /&gt;
+Google/OpenSSF系の&lt;br /&gt;
+「安全なビルドパイプライン成熟度モデル」です。&lt;/p&gt;
+&lt;p&gt;CNCFでも非常に重視されています。 (&lt;a href=&quot;https://www.cncf.io/blog/2023/04/19/building-secure-software-supply-chains-in-cncf-with-slsa-assessments/?utm_source=chatgpt.com&quot;&gt;CNCF&lt;/a&gt;)&lt;/p&gt;
+&lt;h2&gt;SLSAで求められるもの&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;項目&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Provenance&lt;/td&gt;
+&lt;td&gt;誰がどうビルドしたか&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Reproducible Build&lt;/td&gt;
+&lt;td&gt;再現可能ビルド&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Hermetic Build&lt;/td&gt;
+&lt;td&gt;外部依存を遮断&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Signed Artifact&lt;/td&gt;
+&lt;td&gt;署名付き成果物&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;CI保護&lt;/td&gt;
+&lt;td&gt;改ざん防止&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Source Traceability&lt;/td&gt;
+&lt;td&gt;ソース追跡可能&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h1&gt;2. Artifact署名&lt;/h1&gt;
+&lt;p&gt;現在はかなり重要です。&lt;/p&gt;
+&lt;p&gt;特に：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;container image&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;SBOM&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;provenance&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;release binary&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;に署名する流れがあります。&lt;/p&gt;
+&lt;p&gt;代表例：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;ツール&lt;/th&gt;
+&lt;th&gt;用途&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;cosign&lt;/td&gt;
+&lt;td&gt;OCI署名&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;sigstore&lt;/td&gt;
+&lt;td&gt;透明性ログ&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Notation&lt;/td&gt;
+&lt;td&gt;OCI署名&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;in-toto&lt;/td&gt;
+&lt;td&gt;サプライチェーン証明&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;CNCFでもsigstore系が強く推奨されています。 (&lt;a href=&quot;https://contribute.cncf.io/projects/best-practices/security/supply-chain/supply-chain-best-practices/?utm_source=chatgpt.com&quot;&gt;CNCF Contributors&lt;/a&gt;)&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;3. Provenance（来歴情報）&lt;/h1&gt;
+&lt;p&gt;SBOMだけでは：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;「誰が」&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;「どのCIで」&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;「どのcommitから」&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;作ったか分かりません。&lt;/p&gt;
+&lt;p&gt;そのため：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;artifact + SBOM + provenance
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;をセットで配布する流れがあります。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;4. Dependency管理&lt;/h1&gt;
+&lt;p&gt;CNCF Best Practicesでは：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;dependency inventory&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;lockfile固定&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;dependency scanning&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;dependency tracking&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;が推奨されています。 (&lt;a href=&quot;https://contribute.cncf.io/projects/best-practices/security/supply-chain/supply-chain-best-practices/?utm_source=chatgpt.com&quot;&gt;CNCF Contributors&lt;/a&gt;)&lt;/p&gt;
+&lt;p&gt;重要なのは：&lt;/p&gt;
+&lt;h2&gt;「build時に勝手に最新版を取らない」&lt;/h2&gt;
+&lt;p&gt;です。&lt;/p&gt;
+&lt;p&gt;例えば：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;&quot;lodash&quot;: &quot;^1.2.3&quot;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;のような曖昧バージョンは危険視されます。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;5. Vulnerability管理&lt;/h1&gt;
+&lt;p&gt;OSS公開時は：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;CVE検出&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;VEX&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;継続スキャン&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;が重要です。&lt;/p&gt;
+&lt;p&gt;代表ツール：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;ツール&lt;/th&gt;
+&lt;th&gt;用途&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;Trivy&lt;/td&gt;
+&lt;td&gt;SBOM + CVE&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Grype&lt;/td&gt;
+&lt;td&gt;Vulnerability&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Dependency-Track&lt;/td&gt;
+&lt;td&gt;管理基盤&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;osv-scanner&lt;/td&gt;
+&lt;td&gt;OSV連携&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h1&gt;6. License Compliance&lt;/h1&gt;
+&lt;p&gt;SPDXが特に強い領域です。&lt;/p&gt;
+&lt;p&gt;OSSとして公開するなら：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;GPL混入&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;AGPL混入&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;NOTICE生成&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;attribution&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;などが重要になります。&lt;/p&gt;
+&lt;p&gt;よくあるチェック：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;チェック&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;ライセンス互換性&lt;/td&gt;
+&lt;td&gt;MIT + GPLなど&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;NOTICEファイル&lt;/td&gt;
+&lt;td&gt;著作権表記&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;source obligation&lt;/td&gt;
+&lt;td&gt;ソース公開義務&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;商用利用制限&lt;/td&gt;
+&lt;td&gt;SSPL等&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h1&gt;7. Security Policy&lt;/h1&gt;
+&lt;p&gt;最近かなり重要。&lt;/p&gt;
+&lt;p&gt;OSSリポジトリでは：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;SECURITY.md
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;を置くのが一般化しています。&lt;/p&gt;
+&lt;p&gt;内容：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;脆弱性報告窓口&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;disclosure policy&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;対応SLA&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr /&gt;
+&lt;h1&gt;8. Maintainer保護&lt;/h1&gt;
+&lt;p&gt;OpenSSF/CNCFではかなり重視されています。&lt;/p&gt;
+&lt;p&gt;例：&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;項目&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;2FA必須&lt;/td&gt;
+&lt;td&gt;GitHub/npm/PyPI&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;branch protection&lt;/td&gt;
+&lt;td&gt;main保護&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;signed commit&lt;/td&gt;
+&lt;td&gt;GPG/Sigstore&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;review必須&lt;/td&gt;
+&lt;td&gt;1人merge禁止&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h1&gt;9. OpenSSF Scorecard&lt;/h1&gt;
+&lt;p&gt;OpenSSF の有名指標です。&lt;/p&gt;
+&lt;p&gt;OSSプロジェクトを：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;CIある？&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;branch protectionある？&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;fuzzingある？&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;dependency pinningしてる？&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;security policyある？&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;などで自動採点します。&lt;/p&gt;
+&lt;p&gt;CNCF系ではかなり意識されています。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;10. Release Assetsに含めるもの&lt;/h1&gt;
+&lt;p&gt;最近の“ちゃんとしてるOSS”は：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;app.tar.gz
+app.tar.gz.sig
+app.tar.gz.spdx.json
+app.intoto.jsonl
+checksums.txt
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;のような構成が増えています。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;CNCF系OSSで「理想形」に近い構成&lt;/h1&gt;
+&lt;p&gt;最近のベストプラクティスだと：&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;GitHub Actions
+ ├─ Build
+ ├─ Unit Test
+ ├─ SAST
+ ├─ Dependency Scan
+ ├─ SBOM Generate
+ ├─ Provenance Generate
+ ├─ Cosign Sign
+ └─ GitHub Release Upload
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;という流れが多いです。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h1&gt;実務でよく使われるOSSツール群&lt;/h1&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;領域&lt;/th&gt;
+&lt;th&gt;OSS&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;SBOM生成&lt;/td&gt;
+&lt;td&gt;Syft, Trivy&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;Vulnerability&lt;/td&gt;
+&lt;td&gt;Grype, Trivy&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;SBOM管理&lt;/td&gt;
+&lt;td&gt;Dependency-Track&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;署名&lt;/td&gt;
+&lt;td&gt;cosign&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;provenance&lt;/td&gt;
+&lt;td&gt;in-toto&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;policy&lt;/td&gt;
+&lt;td&gt;Open Policy Agent&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;SLSA&lt;/td&gt;
+&lt;td&gt;slsa-github-generator&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;compliance&lt;/td&gt;
+&lt;td&gt;ORT&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;license&lt;/td&gt;
+&lt;td&gt;ScanCode&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h1&gt;現在のトレンド&lt;/h1&gt;
+&lt;p&gt;今は：&lt;/p&gt;
+&lt;h2&gt;「SBOMを出して終わり」&lt;/h2&gt;
+&lt;p&gt;ではなく、&lt;/p&gt;
+&lt;h2&gt;「検証可能なソフトウェア供給網」&lt;/h2&gt;
+&lt;p&gt;に移っています。&lt;/p&gt;
+&lt;p&gt;つまり：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;SBOM&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;provenance&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;signature&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;reproducible build&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;SLSA&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;VEX&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;policy&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;を組み合わせて、&lt;br /&gt;
+「このOSSは本当に信頼できるか」&lt;br /&gt;
+を示す方向です。 (&lt;a href=&quot;https://contribute.cncf.io/projects/best-practices/security/supply-chain/supply-chain-best-practices/?utm_source=chatgpt.com&quot;&gt;CNCF Contributors&lt;/a&gt;)&lt;/p&gt;
 </content:encoded></item><item><title>OSPO（Open Source Program Office）とは？</title><link>https://noccalabs.com/posts/2026-05-25_ospo%E3%81%A8%E3%81%AF/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-05-25_ospo%E3%81%A8%E3%81%AF/</guid><description>OSPO/OSS人材になるための必要知識・スキル・具体的ロードマップと、OSS活動で押さえるべき勘所をまとめる</description><pubDate>Sun, 24 May 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;OSPO（Open Source Program Office）は、企業や組織においてオープンソースソフトウェア（OSS）を効果的かつ安全に活用・管理するための専門部署です。&lt;/p&gt;
 &lt;p&gt;TODO Group の定義では、OSPO は組織の OSS 運用の「center of competency（能力の中心）」であり、戦略・ガバナンス・コンプライアンス・コミュニティエンゲージメントという4つの枠組みを横断して、コードの利用・配布・選定・監査・コントリビュートに関するポリシー策定、社内外の教育、法務コンプライアンスの担保、コミュニティとの橋渡しを担うとされています。 (&lt;a href=&quot;https://github.com/todogroup/ospodefinition.org&quot;&gt;TODO Group OSPO Definition&lt;/a&gt;)&lt;/p&gt;
@@ -2914,7 +3385,7 @@ final ScrollController _scrollController = .new(); // ScrollController()
 &lt;li&gt;監査（M&amp;amp;A 時のソースコードデューデリジェンスを含む）&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h2&gt;2-3. セキュリティ・サプライチェーン&lt;/h2&gt;
-&lt;p&gt;近年もっとも重要度が増している領域です。詳細は別記事の &lt;a href=&quot;2026-05-25_CNCF%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6&quot;&gt;CNCFプロダクトルールについて&lt;/a&gt; にまとめていますが、最低限以下は押さえておきたいところです。&lt;/p&gt;
+&lt;p&gt;近年もっとも重要度が増している領域です。詳細は別記事の &lt;a href=&quot;/posts/2026-05-25_cncf%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6/&quot;&gt;CNCFプロダクトルールについて&lt;/a&gt; にまとめていますが、最低限以下は押さえておきたいところです。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;SBOM 生成（Syft / Trivy）と脆弱性スキャン（Grype / osv-scanner）&lt;/li&gt;
 &lt;li&gt;成果物への署名（cosign / sigstore）と来歴情報（provenance / SLSA）&lt;/li&gt;
@@ -3079,7 +3550,7 @@ final ScrollController _scrollController = .new(); // ScrollController()
 &lt;li&gt;&lt;a href=&quot;https://training.linuxfoundation.org/training/open-source-management-and-strategy/&quot;&gt;Linux Foundation: Open Source Management &amp;amp; Strategy（LFC112 / LFC204）&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a href=&quot;https://osr.finos.org/docs/bok/Roles/OSPO&quot;&gt;FINOS: Open Source Program Office（ロール定義）&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a href=&quot;https://github.com/ossf/scorecard&quot;&gt;OpenSSF Scorecard&lt;/a&gt;&lt;/li&gt;
-&lt;li&gt;関連記事: &lt;a href=&quot;2026-05-25_CNCF%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6&quot;&gt;CNCFプロダクトルールについて&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;関連記事: &lt;a href=&quot;/posts/2026-05-25_cncf%E3%83%97%E3%83%AD%E3%83%80%E3%82%AF%E3%83%88%E3%83%AB%E3%83%BC%E3%83%AB%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6/&quot;&gt;CNCFプロダクトルールについて&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>短縮URL OSS 徹底比較 (Shlink / YOURLS / Kutt / Dub / Polr / Slash / Sink)</title><link>https://noccalabs.com/posts/2026-05-21_%E7%9F%AD%E7%B8%AEurl_oss/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-05-21_%E7%9F%AD%E7%B8%AEurl_oss/</guid><description>自己ホスト型の短縮URLサービスを比較し、AWS / Cloudflare での構築費用や検討すべき観点を整理します。</description><pubDate>Thu, 21 May 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;短縮URLサービスは Bitly や TinyURL のような SaaS が有名ですが、以下のような理由で自前運用を検討するケースがあります。&lt;/p&gt;
@@ -4607,6 +5078,460 @@ OCI やデータ、AI の「入口」。多くはアソシエイトより前段�
 &lt;li&gt;&lt;strong&gt;公式 Learning Path&lt;/strong&gt; で学習し、必要ならコミュニティや社内勉強会と組み合わせる。&lt;/li&gt;
 &lt;/ol&gt;
 &lt;p&gt;資格は学習の道しるべであり、実務の代替ではありませんが、OCI の幅広いサービスを把握するうえで、&lt;strong&gt;地図としての一覧&lt;/strong&gt;には役立つはずです。&lt;/p&gt;
+</content:encoded></item><item><title>Claude Code Pro で 24 時間自律稼働させる実行可能ベストプラクティス</title><link>https://noccalabs.com/posts/2026-04-28_claude-code-pro-%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D-%E5%AE%9F%E8%A1%8C%E5%8F%AF%E8%83%BD%E3%83%99%E3%82%B9%E3%83%88%E3%83%97%E3%83%A9%E3%82%AF%E3%83%86%E3%82%A3%E3%82%B9/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-04-28_claude-code-pro-%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D-%E5%AE%9F%E8%A1%8C%E5%8F%AF%E8%83%BD%E3%83%99%E3%82%B9%E3%83%88%E3%83%97%E3%83%A9%E3%82%AF%E3%83%86%E3%82%A3%E3%82%B9/</guid><description>Pro プランの Claude Code を 24 時間自走させるための、コピペで動く設定・ループ・Hooks のベストプラクティス集</description><pubDate>Tue, 28 Apr 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;この記事のゴール&lt;/h2&gt;
+&lt;p&gt;「機能要件を 1 行書けば、寝ている間に PR が出来上がっている」という状態を、&lt;strong&gt;Pro プラン($20/月)でも実現する&lt;/strong&gt;ための最小構成のベストプラクティスをまとめます。&lt;/p&gt;
+&lt;p&gt;ここでは「&lt;strong&gt;今日から導入できる実装手順&lt;/strong&gt;」だけを順序立てて並べていきます。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h2&gt;全体像:5 層構成で考える&lt;/h2&gt;
+&lt;p&gt;無人運用は、以下の 5 層をきれいに積み上げることで安定します。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TB
+    A[&quot;⑤ 永続実行層&amp;lt;br/&amp;gt;bash ループ + caffeinate + launchd&quot;]
+    B[&quot;④ 分業層&amp;lt;br/&amp;gt;Skills + Subagents + MCP&quot;]
+    C[&quot;③ 行動原則層&amp;lt;br/&amp;gt;CLAUDE.md + TODO.md&quot;]
+    D[&quot;② 権限層&amp;lt;br/&amp;gt;settings.json + Hooks&quot;]
+    E[&quot;① モデル層&amp;lt;br/&amp;gt;/model sonnet 固定&quot;]
+
+    A --&amp;gt; B --&amp;gt; C --&amp;gt; D --&amp;gt; E
+
+    style E fill:#e1f5ff,stroke:#0277bd
+    style D fill:#fff3e0,stroke:#ef6c00
+    style C fill:#f3e5f5,stroke:#7b1fa2
+    style B fill:#e8f5e9,stroke:#2e7d32
+    style A fill:#fce4ec,stroke:#c2185b
+&lt;/code&gt;&lt;/pre&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;層&lt;/th&gt;
+&lt;th&gt;役割&lt;/th&gt;
+&lt;th&gt;主なツール&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;① モデル&lt;/td&gt;
+&lt;td&gt;安定稼働&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;/model sonnet&lt;/code&gt; 固定&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;② 権限&lt;/td&gt;
+&lt;td&gt;暴走防止&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;settings.json&lt;/code&gt; の deny + Hooks&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;③ 行動原則&lt;/td&gt;
+&lt;td&gt;動作優先・止めない&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;CLAUDE.md&lt;/code&gt; + &lt;code&gt;TODO.md&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;④ 分業&lt;/td&gt;
+&lt;td&gt;コンテキスト圧迫回避&lt;/td&gt;
+&lt;td&gt;Skills + Subagents + MCP&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;⑤ 永続実行&lt;/td&gt;
+&lt;td&gt;24 時間化&lt;/td&gt;
+&lt;td&gt;bash ループ + &lt;code&gt;caffeinate&lt;/code&gt; + &lt;code&gt;launchd&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;すべて &lt;code&gt;.claude/&lt;/code&gt; 配下と &lt;code&gt;~/Library/LaunchAgents/&lt;/code&gt; だけで完結します。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 1:モデルは &lt;code&gt;/model sonnet&lt;/code&gt; を明示する&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Pro プランでは Opus はそもそも使えませんが、&lt;strong&gt;Default のままだと週次 Opus 上限に当たってブロックされます&lt;/strong&gt;。&lt;/li&gt;
+&lt;li&gt;起動直後に必ず &lt;code&gt;/model sonnet&lt;/code&gt; を実行しましょう。5 時間制限なら自動切替が効くため止まりません。&lt;/li&gt;
+&lt;li&gt;残量は &lt;code&gt;npx ccusage@latest blocks --live&lt;/code&gt; で常時確認できます。&lt;code&gt;statusLine&lt;/code&gt; に登録するとプロンプト下に常駐表示されます。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;真犯人は Cache Read&lt;/strong&gt; です。月初に &lt;code&gt;ccusage daily --breakdown&lt;/code&gt; で内訳を確認する習慣をつけてください。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    A[&quot;起動&quot;] --&amp;gt; B{&quot;/model 設定&quot;}
+    B --&amp;gt;|&quot;Default のまま&quot;| C[&quot;❌ 週次 Opus 上限で&amp;lt;br/&amp;gt;ブロック&quot;]
+    B --&amp;gt;|&quot;/model sonnet 明示&quot;| D[&quot;✅ 5h 上限のみ&amp;lt;br/&amp;gt;自動切替で継続&quot;]
+    style C fill:#ffebee,stroke:#c62828
+    style D fill:#e8f5e9,stroke:#2e7d32
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 2:権限は「三層防衛」で固める&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;settings.json&lt;/code&gt; の deny には 2025〜2026 年に既知バグが残っているため、&lt;strong&gt;必ず PreToolUse Hook で重ねがけ&lt;/strong&gt;しましょう。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TB
+    Tool[&quot;Claude がツール実行を試みる&quot;] --&amp;gt; L1{&quot;① settings.json&amp;lt;br/&amp;gt;allow / deny&quot;}
+    L1 --&amp;gt;|&quot;deny ヒット&quot;| Block1[&quot;🛑 ブロック&quot;]
+    L1 --&amp;gt;|&quot;allow / 通過&quot;| L2{&quot;② PreToolUse Hook&amp;lt;br/&amp;gt;block-dangerous.sh&quot;}
+    L2 --&amp;gt;|&quot;exit 2&quot;| Block2[&quot;🛑 ブロック&amp;lt;br/&amp;gt;(deny バグの保険)&quot;]
+    L2 --&amp;gt;|&quot;exit 0&quot;| L3{&quot;③ DevContainer&amp;lt;br/&amp;gt;iptables ファイアウォール&quot;}
+    L3 --&amp;gt;|&quot;許可外通信&quot;| Block3[&quot;🛑 ブロック&quot;]
+    L3 --&amp;gt;|&quot;通過&quot;| Exec[&quot;✅ 実行&quot;]
+
+    style Block1 fill:#ffebee,stroke:#c62828
+    style Block2 fill:#ffebee,stroke:#c62828
+    style Block3 fill:#ffebee,stroke:#c62828
+    style Exec fill:#e8f5e9,stroke:#2e7d32
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;&lt;code&gt;.claude/settings.json&lt;/code&gt; 最小テンプレ&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;{
+  &quot;permissions&quot;: {
+    &quot;defaultMode&quot;: &quot;acceptEdits&quot;,
+    &quot;allow&quot;: [
+      &quot;Bash(npm:*)&quot;, &quot;Bash(pnpm:*)&quot;, &quot;Bash(git status)&quot;, &quot;Bash(git diff *)&quot;,
+      &quot;Bash(git add *)&quot;, &quot;Bash(git commit -m *)&quot;, &quot;Bash(gh *)&quot;,
+      &quot;Read&quot;, &quot;Edit&quot;, &quot;Write&quot;, &quot;Glob&quot;, &quot;Grep&quot;,
+      &quot;mcp__playwright__*&quot;, &quot;mcp__github__*&quot;, &quot;mcp__context7__*&quot;
+    ],
+    &quot;ask&quot;: [&quot;Bash(git push *)&quot;],
+    &quot;deny&quot;: [
+      &quot;Read(./.env)&quot;, &quot;Read(./.env.*)&quot;, &quot;Read(**/.aws/**)&quot;, &quot;Read(**/.ssh/**)&quot;,
+      &quot;Bash(rm -rf:*)&quot;, &quot;Bash(sudo:*)&quot;, &quot;Bash(curl:*)&quot;, &quot;Bash(wget:*)&quot;
+    ]
+  },
+  &quot;hooks&quot;: {
+    &quot;PreToolUse&quot;: [{
+      &quot;matcher&quot;: &quot;Bash&quot;,
+      &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;,
+        &quot;command&quot;: &quot;$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous.sh&quot; }]
+    }],
+    &quot;PostToolUse&quot;: [{
+      &quot;matcher&quot;: &quot;Edit|Write|MultiEdit&quot;,
+      &quot;hooks&quot;: [
+        { &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;npx prettier --write \&quot;$CLAUDE_TOOL_INPUT_FILE_PATH\&quot; 2&amp;gt;/dev/null; true&quot; }
+      ]
+    }],
+    &quot;Stop&quot;: [{
+      &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;,
+        &quot;command&quot;: &quot;afplay /System/Library/Sounds/Glass.aiff &amp;amp; osascript -e &apos;display notification \&quot;Task done\&quot; with title \&quot;Claude Code\&quot;&apos;&quot; }]
+    }]
+  }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;抑えておきたい原則&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;defaultMode: acceptEdits&lt;/code&gt;&lt;/strong&gt; が無人運用の基本です。&lt;code&gt;bypassPermissions&lt;/code&gt; は実機では使わないようにしてください。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;exit 2&lt;/code&gt; でブロッキング&lt;/strong&gt;できるのが Hook の強みです(Unix 慣習と逆なので注意してください)。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;git push&lt;/code&gt; だけは &lt;code&gt;ask&lt;/code&gt; に置いて、PR 作成だけは人間が確認する運用が安全です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 3:CLAUDE.md は「200 行以下」「動作ルールだけ」&lt;/h2&gt;
+&lt;p&gt;LLM の指示遵守は 150〜200 個が限界と言われています。&lt;code&gt;@docs/architecture.md&lt;/code&gt; のように外出しして、本体は &lt;strong&gt;行動原則&lt;/strong&gt; に絞りましょう。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    subgraph &quot;✅ CLAUDE.md (200 行以内)&quot;
+        A1[&quot;動作原則&amp;lt;br/&amp;gt;3 つだけ&quot;]
+        A2[&quot;禁止事項&amp;lt;br/&amp;gt;(git add -A など)&quot;]
+        A3[&quot;@docs/... import&quot;]
+    end
+    subgraph &quot;📄 外部ファイル&quot;
+        B1[&quot;docs/architecture.md&quot;]
+        B2[&quot;docs/style-guide.md&quot;]
+        B3[&quot;TODO.md&quot;]
+    end
+    A3 -.必要時にロード.-&amp;gt; B1
+    A3 -.必要時にロード.-&amp;gt; B2
+    A3 -.必要時にロード.-&amp;gt; B3
+    style A1 fill:#e1f5ff
+    style A2 fill:#e1f5ff
+    style A3 fill:#e1f5ff
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;必須の 3 原則&lt;/h3&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;動作優先・デザイン後回し&lt;/strong&gt;:UI は最低限の見た目で先に動かす&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;解決困難は TODO.md に「⚠️ Blocked」で記録して次へ&lt;/strong&gt;:3 回連続失敗したら諦める&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;完了報告の禁止条件&lt;/strong&gt;:failing tests / compile errors が残っていたら完了と言わせない&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3&gt;コピペテンプレ(抜粋)&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;## 開発フロー
+1. `git switch -c feat/&amp;lt;topic&amp;gt;` でブランチ作成
+2. 実装 → `npm run typecheck` → `npm test` → Playwright 検証
+3. 全グリーンで `git add -p` → Conventional Commits でコミット
+4. 機能完了で `gh pr create --fill`
+
+## 解決困難な課題
+- 同じテストが 3 回連続失敗 → TODO.md に「⚠️ Blocked」追記して次へ
+- 不確実な API は Context7 MCP で確認
+
+## 禁止事項
+- `git add -A` 禁止
+- `.env*`、`*.pem` のコミット禁止
+- `any`、`as`、`@ts-ignore` 禁止
+- 既存テストの削除禁止
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 4:Skills と Subagents で分業する&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TB
+    Main[&quot;🧠 メインエージェント&amp;lt;br/&amp;gt;(タスク分配)&quot;]
+
+    subgraph &quot;Subagents (独立コンテキスト)&quot;
+        S1[&quot;feature-implementer&amp;lt;br/&amp;gt;+ worktree 隔離&quot;]
+        S2[&quot;test-writer&quot;]
+        S3[&quot;code-reviewer&quot;]
+        S4[&quot;debugger&quot;]
+    end
+
+    subgraph &quot;Skills (共有スキル)&quot;
+        K1[&quot;commit&quot;]
+        K2[&quot;run-tests-and-fix&quot;]
+        K3[&quot;verify-in-browser&amp;lt;br/&amp;gt;(Playwright MCP)&quot;]
+    end
+
+    Main --&amp;gt; S1 &amp;amp; S2 &amp;amp; S3 &amp;amp; S4
+    S1 -.使う.-&amp;gt; K1 &amp;amp; K2 &amp;amp; K3
+    S2 -.使う.-&amp;gt; K2
+    S1 -- 最終要約のみ返却 --&amp;gt; Main
+
+    style Main fill:#fff3e0,stroke:#ef6c00
+    style S1 fill:#e8f5e9
+    style S2 fill:#e8f5e9
+    style S3 fill:#e8f5e9
+    style S4 fill:#e8f5e9
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;Skills は 3 つだけ用意&lt;/h3&gt;
+&lt;p&gt;&lt;code&gt;.claude/skills/&amp;lt;name&amp;gt;/SKILL.md&lt;/code&gt; の YAML frontmatter は &lt;strong&gt;「◯◯と言ったら必ず使え」と押し気味に書く&lt;/strong&gt;のが Anthropic 推奨です。&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;Skill&lt;/th&gt;
+&lt;th&gt;役割&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;commit&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;Conventional Commits を自動生成&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;run-tests-and-fix&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;テスト実行 + 失敗時の修正&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;code&gt;verify-in-browser&lt;/code&gt;&lt;/td&gt;
+&lt;td&gt;Playwright MCP で UI を実機検証&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3&gt;Subagents は 4 つに絞る&lt;/h3&gt;
+&lt;p&gt;&lt;code&gt;.claude/agents/&amp;lt;name&amp;gt;.md&lt;/code&gt; に独立コンテキスト・独立権限のエージェントを定義します。&lt;strong&gt;最終要約だけ親に返る&lt;/strong&gt;ためメインを汚染しません。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;feature-implementer&lt;/code&gt;(実装、&lt;code&gt;isolation: worktree&lt;/code&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;test-writer&lt;/code&gt;(テスト作成)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;code-reviewer&lt;/code&gt;(レビュー)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;debugger&lt;/code&gt;(デバッグ)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;5 個以上に増やすと選択ミスが増えます。&lt;strong&gt;3〜7 個が黄金比&lt;/strong&gt;です。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 5:MCP は &lt;code&gt;.mcp.json&lt;/code&gt; ルート直下に置く&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;.claude/.mcp.json&lt;/code&gt; だと一部読み込まれない既知不具合があります。&lt;strong&gt;必ずプロジェクトルート&lt;/strong&gt;に置いてください。&lt;/p&gt;
+&lt;p&gt;無人運用に効く 7 点セット:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;{
+  &quot;mcpServers&quot;: {
+    &quot;github&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://api.githubcopilot.com/mcp&quot;,
+      &quot;headers&quot;: { &quot;Authorization&quot;: &quot;Bearer ${GITHUB_PAT}&quot; }
+    },
+    &quot;playwright&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;@playwright/mcp@latest&quot;, &quot;--browser=chromium&quot;] },
+    &quot;chrome-devtools&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;chrome-devtools-mcp@latest&quot;] },
+    &quot;context7&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@upstash/context7-mcp@latest&quot;] },
+    &quot;sequential-thinking&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-sequential-thinking&quot;] },
+    &quot;memory&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-memory&quot;] }
+  }
+}
+&lt;/code&gt;&lt;/pre&gt;
+&lt;blockquote&gt;
+&lt;p&gt;⚠️ &lt;code&gt;@modelcontextprotocol/server-github&lt;/code&gt; の npm 版は &lt;strong&gt;2025/4 に deprecated&lt;/strong&gt; になりました。GitHub 公式の HTTP 版を使ってください。&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 6:TODO.md 駆動の無限ループで 24 時間化&lt;/h2&gt;
+&lt;p&gt;「LLM の記憶を信じない、ファイルに状態を書き続ける」という &lt;strong&gt;Ralph Wiggum ループ思想&lt;/strong&gt;が核になります。各イテレーションは &lt;strong&gt;フレッシュコンテキスト&lt;/strong&gt; で開始し、知識は Git と TODO.md で永続化させます。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart TB
+    Start([&quot;🌙 launchd 22:00 起動&quot;]) --&amp;gt; Loop{&quot;TODO.md に&amp;lt;br/&amp;gt;[ ] タスクあり?&quot;}
+    Loop --&amp;gt;|&quot;なし&quot;| Done([&quot;🎉 全完了通知&amp;lt;br/&amp;gt;(osascript)&quot;])
+    Loop --&amp;gt;|&quot;あり&quot;| Fresh[&quot;🆕 フレッシュ Claude 起動&amp;lt;br/&amp;gt;(timeout 30m)&quot;]
+    Fresh --&amp;gt; Impl[&quot;実装 → テスト → コミット&amp;lt;br/&amp;gt;→ TODO.md 更新&quot;]
+    Impl --&amp;gt; Check{&quot;結果&quot;}
+    Check --&amp;gt;|&quot;ITERATION_COMPLETE&quot;| Loop
+    Check --&amp;gt;|&quot;usage limit&quot;| Wait[&quot;⏰ リセット時刻まで&amp;lt;br/&amp;gt;caffeinate -i sleep&quot;]
+    Wait --&amp;gt; Loop
+    Check --&amp;gt;|&quot;3 回連続失敗&quot;| Block[&quot;⚠️ TODO.md に Blocked 追記&quot;]
+    Block --&amp;gt; Loop
+
+    style Start fill:#e1f5ff
+    style Done fill:#e8f5e9
+    style Wait fill:#fff3e0
+    style Block fill:#ffebee
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;&lt;code&gt;claude-loop.sh&lt;/code&gt;(macOS / Linux 両対応・最小版)&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;#!/usr/bin/env bash
+set -uo pipefail
+TODO=&quot;$(pwd)/TODO.md&quot;; LOG_DIR=&quot;$(pwd)/.claude-loop&quot;; mkdir -p &quot;$LOG_DIR&quot;
+ITER=0; MAX_ITER=&quot;${MAX_ITER:-50}&quot;
+
+while (( ITER &amp;lt; MAX_ITER )); do
+  ITER=$((ITER + 1)); LOG=&quot;$LOG_DIR/iter_${ITER}.log&quot;
+
+  # 未完了タスクが無ければ終了
+  grep -qE &apos;^\s*-\s*\[\s*\]&apos; &quot;$TODO&quot; 2&amp;gt;/dev/null || {
+    osascript -e &apos;display notification &quot;ALL DONE 🎉&quot; with title &quot;Claude Loop&quot;&apos;
+    break
+  }
+
+  timeout 30m claude -p &quot;TODO.md の最上位 [ ] タスクを実装→テスト→コミット→[x]更新。
+完了で &apos;ITERATION_COMPLETE&apos; を最終行に出力。3 回連続失敗で ⚠️Blocked 追記して次へ。&quot; \
+    --permission-mode acceptEdits --output-format text 2&amp;gt;&amp;amp;1 | tee &quot;$LOG&quot;
+
+  # リミット検知 → リセット時刻まで待機
+  if grep -qiE &quot;usage limit reached&quot; &quot;$LOG&quot;; then
+    reset=$(grep -oE &apos;reset at [0-9]+(am|pm)&apos; &quot;$LOG&quot; | tail -1 | awk &apos;{print $3}&apos;)
+    sleep_for=$(( $(date -j -f &apos;%I%p&apos; &quot;$reset&quot; +%s 2&amp;gt;/dev/null || echo 1800) - $(date +%s) + 60 ))
+    (( sleep_for &amp;lt; 60 )) &amp;amp;&amp;amp; sleep_for=1800
+    caffeinate -i sleep &quot;$sleep_for&quot;
+  fi
+done
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;tmux で起動する場合&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;tmux new-session -d -s claude-loop \
+  &quot;caffeinate -i ./claude-loop.sh &amp;gt; .claude-loop/run.log 2&amp;gt;&amp;amp;1&quot;
+tmux attach -t claude-loop   # 監視
+# Ctrl+b d でデタッチ
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h2&gt;ベストプラクティス 7:Mac の launchd で完全無人化(cron は使わない)&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;cron は寝てる Mac では発火しません&lt;/strong&gt;。launchd 一択です。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    A[&quot;💤 Mac スリープ中&quot;] --&amp;gt; B{{&quot;launchd&amp;lt;br/&amp;gt;22:00 起床&quot;}}
+    B --&amp;gt; C[&quot;caffeinate -i&amp;lt;br/&amp;gt;(スリープ抑止)&quot;]
+    C --&amp;gt; D[&quot;claude-loop.sh&quot;]
+    D --&amp;gt; E[&quot;朝起きたら&amp;lt;br/&amp;gt;PR が積み上がっている&quot;]
+
+    style A fill:#eceff1
+    style B fill:#e1f5ff,stroke:#0277bd
+    style C fill:#fff3e0
+    style E fill:#e8f5e9,stroke:#2e7d32
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;&lt;code&gt;~/Library/LaunchAgents/com.user.claude-loop.plist&lt;/code&gt;&lt;/h3&gt;
+&lt;pre&gt;&lt;code&gt;&amp;lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&amp;gt;
+&amp;lt;plist version=&quot;1.0&quot;&amp;gt;&amp;lt;dict&amp;gt;
+  &amp;lt;key&amp;gt;Label&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;com.user.claude-loop&amp;lt;/string&amp;gt;
+  &amp;lt;key&amp;gt;ProgramArguments&amp;lt;/key&amp;gt;&amp;lt;array&amp;gt;
+    &amp;lt;string&amp;gt;/usr/bin/caffeinate&amp;lt;/string&amp;gt;&amp;lt;string&amp;gt;-i&amp;lt;/string&amp;gt;
+    &amp;lt;string&amp;gt;/bin/bash&amp;lt;/string&amp;gt;&amp;lt;string&amp;gt;-lc&amp;lt;/string&amp;gt;
+    &amp;lt;string&amp;gt;cd /Users/me/projects/myapp &amp;amp;&amp;amp; /usr/local/bin/claude-loop.sh&amp;lt;/string&amp;gt;
+  &amp;lt;/array&amp;gt;
+  &amp;lt;key&amp;gt;StartCalendarInterval&amp;lt;/key&amp;gt;
+    &amp;lt;dict&amp;gt;&amp;lt;key&amp;gt;Hour&amp;lt;/key&amp;gt;&amp;lt;integer&amp;gt;22&amp;lt;/integer&amp;gt;&amp;lt;key&amp;gt;Minute&amp;lt;/key&amp;gt;&amp;lt;integer&amp;gt;0&amp;lt;/integer&amp;gt;&amp;lt;/dict&amp;gt;
+  &amp;lt;key&amp;gt;EnvironmentVariables&amp;lt;/key&amp;gt;
+    &amp;lt;dict&amp;gt;&amp;lt;key&amp;gt;PATH&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin&amp;lt;/string&amp;gt;&amp;lt;/dict&amp;gt;
+  &amp;lt;key&amp;gt;StandardOutPath&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/Users/me/.claude-loop/stdout.log&amp;lt;/string&amp;gt;
+  &amp;lt;key&amp;gt;StandardErrorPath&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/Users/me/.claude-loop/stderr.log&amp;lt;/string&amp;gt;
+&amp;lt;/dict&amp;gt;&amp;lt;/plist&amp;gt;
+&lt;/code&gt;&lt;/pre&gt;
+&lt;h3&gt;4 つの「壁」を事前に潰しましょう(GMO ペパボの知見)&lt;/h3&gt;
+&lt;p&gt;cron / launchd で自走させるとき、毎回ハマる 4 つのポイントがあります。&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;flowchart LR
+    Start[&quot;🚀 launchd 起動&quot;] --&amp;gt; W1{&quot;壁 ①&amp;lt;br/&amp;gt;Bypass&amp;lt;br/&amp;gt;permissions&quot;}
+    W1 --&amp;gt;|&quot;OK&quot;| W2{&quot;壁 ②&amp;lt;br/&amp;gt;Trust this&amp;lt;br/&amp;gt;folder&quot;}
+    W2 --&amp;gt;|&quot;OK&quot;| W3{&quot;壁 ③&amp;lt;br/&amp;gt;MCP&amp;lt;br/&amp;gt;allow/deny&quot;}
+    W3 --&amp;gt;|&quot;OK&quot;| W4{&quot;壁 ④&amp;lt;br/&amp;gt;ファイル&amp;lt;br/&amp;gt;除外リスト&quot;}
+    W4 --&amp;gt;|&quot;OK&quot;| Run[&quot;✅ 自走開始&quot;]
+
+    W1 -.解決策.-&amp;gt; S1[&quot;acceptEdits 設定&quot;]
+    W2 -.解決策.-&amp;gt; S2[&quot;事前に対話モードで&amp;lt;br/&amp;gt;一度開く&quot;]
+    W3 -.解決策.-&amp;gt; S3[&quot;事前 allowlist&quot;]
+    W4 -.解決策.-&amp;gt; S4[&quot;.env 等の deny を&amp;lt;br/&amp;gt;settings.json に&quot;]
+
+    style Run fill:#e8f5e9,stroke:#2e7d32
+&lt;/code&gt;&lt;/pre&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;壁&lt;/th&gt;
+&lt;th&gt;内容&lt;/th&gt;
+&lt;th&gt;解決策&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;① Bypass permissions&lt;/td&gt;
+&lt;td&gt;権限プロンプトで止まる&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;--permission-mode acceptEdits&lt;/code&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;② Trust this folder&lt;/td&gt;
+&lt;td&gt;初回起動で信頼確認&lt;/td&gt;
+&lt;td&gt;対話モードで一度開く、もしくは &lt;code&gt;~/.claude.json&lt;/code&gt; の &lt;code&gt;hasTrustDialogAccepted: true&lt;/code&gt; を直書き&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;③ MCP の allow/deny&lt;/td&gt;
+&lt;td&gt;MCP ツールで止まる&lt;/td&gt;
+&lt;td&gt;事前に対話モードで一度許可&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;④ ファイル除外&lt;/td&gt;
+&lt;td&gt;&lt;code&gt;.env&lt;/code&gt; などへのアクセス&lt;/td&gt;
+&lt;td&gt;settings.json の deny に明記&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr /&gt;
+&lt;h2&gt;推奨ディレクトリ構成&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;~/projects/myapp/
+├── CLAUDE.md                  # 200 行以下、行動原則だけ
+├── TODO.md                    # [ ] / [x] / ⚠️ Blocked
+├── .mcp.json                  # ルート直下が必須
+├── .claude/
+│   ├── settings.json          # 権限 + Hooks
+│   ├── skills/{commit,run-tests-and-fix,verify-in-browser}/SKILL.md
+│   ├── agents/{feature-implementer,test-writer,code-reviewer,debugger}.md
+│   └── hooks/block-dangerous.sh
+└── specs/&amp;lt;feature&amp;gt;/{requirements,design,tasks}.md   # SDD
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h2&gt;全体の流れ:要件 1 行から PR まで&lt;/h2&gt;
+&lt;pre&gt;&lt;code&gt;sequenceDiagram
+    actor User as 👤 あなた
+    participant TODO as 📝 TODO.md
+    participant Loop as 🔁 claude-loop.sh
+    participant Claude as 🧠 Claude (Sonnet)
+    participant Sub as 👥 Subagents
+    participant GH as 🐙 GitHub
+
+    User-&amp;gt;&amp;gt;TODO: 機能要件を 1 行追記
+    User-&amp;gt;&amp;gt;Loop: launchd 22:00 起動
+    loop 各タスク (フレッシュコンテキスト)
+        Loop-&amp;gt;&amp;gt;Claude: TODO の [ ] タスクを渡す
+        Claude-&amp;gt;&amp;gt;Sub: feature-implementer に委譲
+        Sub-&amp;gt;&amp;gt;Sub: 実装 + test-writer + reviewer
+        Sub--&amp;gt;&amp;gt;Claude: 完了要約のみ返却
+        Claude-&amp;gt;&amp;gt;GH: gh pr create --fill
+        Claude-&amp;gt;&amp;gt;TODO: [x] に更新
+    end
+    Loop-&amp;gt;&amp;gt;User: 🎉 朝起きたら PR が並んでいる
+&lt;/code&gt;&lt;/pre&gt;
+&lt;hr /&gt;
+&lt;h2&gt;チェックリスト:今日やること&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;[ ] &lt;code&gt;/model sonnet&lt;/code&gt; を明示する習慣をつける&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;ccusage statusline&lt;/code&gt; を &lt;code&gt;~/.claude/settings.json&lt;/code&gt; に登録する&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;.claude/settings.json&lt;/code&gt; の deny に &lt;code&gt;.env&lt;/code&gt; / &lt;code&gt;rm -rf&lt;/code&gt; / &lt;code&gt;sudo&lt;/code&gt; を追加する&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;.claude/hooks/block-dangerous.sh&lt;/code&gt; で deny を二重化する&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;CLAUDE.md&lt;/code&gt; を 200 行以下に削り、3 原則を明記する&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;.mcp.json&lt;/code&gt; をルート直下に置き、Playwright + GitHub + Context7 を登録する&lt;/li&gt;
+&lt;li&gt;[ ] Skills を &lt;code&gt;commit&lt;/code&gt; / &lt;code&gt;run-tests-and-fix&lt;/code&gt; / &lt;code&gt;verify-in-browser&lt;/code&gt; の 3 つだけ作る&lt;/li&gt;
+&lt;li&gt;[ ] Subagents を 4 つに絞る(&lt;code&gt;isolation: worktree&lt;/code&gt;)&lt;/li&gt;
+&lt;li&gt;[ ] &lt;code&gt;claude-loop.sh&lt;/code&gt; + &lt;code&gt;caffeinate&lt;/code&gt; で tmux 起動を試す&lt;/li&gt;
+&lt;li&gt;[ ] 安定したら launchd plist で 22:00 起動に登録する&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr /&gt;
+&lt;h2&gt;まとめ&lt;/h2&gt;
+&lt;p&gt;Pro プランで 24 時間自律稼働させる肝は、派手な機能ではなく &lt;strong&gt;地味な 3 つの徹底&lt;/strong&gt; にあります。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;権限は三層で固める&lt;/strong&gt;(settings の allow/deny + PreToolUse Hook + DevContainer)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;行動原則は短く書く&lt;/strong&gt;(CLAUDE.md は 200 行、解決困難は次へ)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;状態はファイルに書く&lt;/strong&gt;(TODO.md + Git で記憶を永続化、コンテキストはフレッシュ)&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;これに &lt;code&gt;caffeinate&lt;/code&gt; + &lt;code&gt;launchd&lt;/code&gt; という 2 つの Mac 固有の小技を足せば、寝ている間に PR が積み上がる環境が完成します。残るボトルネックは Claude ではなく &lt;strong&gt;人間が書く要件の質&lt;/strong&gt; だけで、それを &lt;code&gt;requirements.md&lt;/code&gt; に EARS 記法で書ければ、あとは任せられます。&lt;/p&gt;
+&lt;hr /&gt;
+&lt;h3&gt;関連&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;元の網羅版:[[2026-04-28_Claude Code を Pro プランで 24 時間自律稼働させる完全ガイド.md]]&lt;/li&gt;
+&lt;/ul&gt;
 </content:encoded></item><item><title>Claude Code を Pro プランで 24 時間自律稼働させる完全ガイド</title><link>https://noccalabs.com/posts/2026-04-28_claude-code-%E3%82%92-pro-%E3%83%97%E3%83%A9%E3%83%B3%E3%81%A7-24-%E6%99%82%E9%96%93%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D%E3%81%95%E3%81%9B%E3%82%8B%E5%AE%8C%E5%85%A8%E3%82%AC%E3%82%A4%E3%83%89/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-04-28_claude-code-%E3%82%92-pro-%E3%83%97%E3%83%A9%E3%83%B3%E3%81%A7-24-%E6%99%82%E9%96%93%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D%E3%81%95%E3%81%9B%E3%82%8B%E5%AE%8C%E5%85%A8%E3%82%AC%E3%82%A4%E3%83%89/</guid><pubDate>Tue, 28 Apr 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;&lt;strong&gt;機能要件さえ書けば無人で開発が進む究極のセットアップは、5 つの層を組み合わせれば 2026 年 5 月時点で実現可能&lt;/strong&gt; です。&lt;code&gt;--permission-mode acceptEdits&lt;/code&gt;、&lt;code&gt;.claude/settings.json&lt;/code&gt; の hooks、Subagents と Skills、&lt;code&gt;.mcp.json&lt;/code&gt; での Playwright/GitHub MCP、そして Mac の &lt;code&gt;launchd&lt;/code&gt; + &lt;code&gt;caffeinate&lt;/code&gt; + &lt;code&gt;tmux&lt;/code&gt; でラップする &lt;strong&gt;Ralph Loop&lt;/strong&gt;──これだけで「PROMPT.md / fix_plan.md 駆動の自律実装ループ」が成立します。&lt;/p&gt;
 &lt;p&gt;Anthropic は 2025 年 7 月発表 / 8 月施行でユーザーの &lt;strong&gt;5% 未満&lt;/strong&gt; しか引っかからない週次リミットを導入し、&lt;strong&gt;2025 年 9 月の Claude Code 2.0 で Checkpointing と VS Code 拡張&lt;/strong&gt;(Plan Mode 自体は Shift+Tab で 2.0 以前から存在)、&lt;strong&gt;2025 年 10 月で Skills&lt;/strong&gt;、&lt;strong&gt;2026 年 2 月で Agent Teams (実験的)&lt;/strong&gt;、&lt;strong&gt;2026 年 3 月で &lt;code&gt;--permission-mode auto&lt;/code&gt;&lt;/strong&gt;、&lt;strong&gt;2026 年 4 月で Routines(クラウド定期実行)&lt;/strong&gt; と Opus 4.7 を順次解放しました。&lt;strong&gt;Pro プランは Sonnet 4.6 中心&lt;/strong&gt;(Opus 4.7 は Max プラン以上が前提)で「機能要件 1 行 → spec 生成 → 自律実装 → 自動検証 → PR 作成」までほぼ無人で回すことができ、リミット到達時は Claude が返すリセット時刻を bash でパースして &lt;code&gt;caffeinate -i sleep&lt;/code&gt; で待機させればよいのです。&lt;/p&gt;
@@ -5961,460 +6886,6 @@ gh issue list --label bug
 &lt;/ul&gt;
 &lt;hr /&gt;
 &lt;p&gt;Claude Code はあくまで「優秀だが新人のチームメイト」です。&lt;strong&gt;CLAUDE.md で文化を共有し、Hooks でガードレールを敷き、Skills と Plugins で標準作業を整備する&lt;/strong&gt;ことで、長期的に安定したパフォーマンスを引き出せます。逆に何も整備せず権限だけ広げると、便利さと裏腹に事故率が上がるので、上記のベストプラクティスを段階的に取り入れていくのがおすすめです。&lt;/p&gt;
-</content:encoded></item><item><title>Claude Code Pro で 24 時間自律稼働させる実行可能ベストプラクティス</title><link>https://noccalabs.com/posts/2026-04-28_claude-code-pro-%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D-%E5%AE%9F%E8%A1%8C%E5%8F%AF%E8%83%BD%E3%83%99%E3%82%B9%E3%83%88%E3%83%97%E3%83%A9%E3%82%AF%E3%83%86%E3%82%A3%E3%82%B9/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-04-28_claude-code-pro-%E8%87%AA%E5%BE%8B%E7%A8%BC%E5%83%8D-%E5%AE%9F%E8%A1%8C%E5%8F%AF%E8%83%BD%E3%83%99%E3%82%B9%E3%83%88%E3%83%97%E3%83%A9%E3%82%AF%E3%83%86%E3%82%A3%E3%82%B9/</guid><description>Pro プランの Claude Code を 24 時間自走させるための、コピペで動く設定・ループ・Hooks のベストプラクティス集</description><pubDate>Tue, 28 Apr 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;この記事のゴール&lt;/h2&gt;
-&lt;p&gt;「機能要件を 1 行書けば、寝ている間に PR が出来上がっている」という状態を、&lt;strong&gt;Pro プラン($20/月)でも実現する&lt;/strong&gt;ための最小構成のベストプラクティスをまとめます。&lt;/p&gt;
-&lt;p&gt;ここでは「&lt;strong&gt;今日から導入できる実装手順&lt;/strong&gt;」だけを順序立てて並べていきます。&lt;/p&gt;
-&lt;hr /&gt;
-&lt;h2&gt;全体像:5 層構成で考える&lt;/h2&gt;
-&lt;p&gt;無人運用は、以下の 5 層をきれいに積み上げることで安定します。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart TB
-    A[&quot;⑤ 永続実行層&amp;lt;br/&amp;gt;bash ループ + caffeinate + launchd&quot;]
-    B[&quot;④ 分業層&amp;lt;br/&amp;gt;Skills + Subagents + MCP&quot;]
-    C[&quot;③ 行動原則層&amp;lt;br/&amp;gt;CLAUDE.md + TODO.md&quot;]
-    D[&quot;② 権限層&amp;lt;br/&amp;gt;settings.json + Hooks&quot;]
-    E[&quot;① モデル層&amp;lt;br/&amp;gt;/model sonnet 固定&quot;]
-
-    A --&amp;gt; B --&amp;gt; C --&amp;gt; D --&amp;gt; E
-
-    style E fill:#e1f5ff,stroke:#0277bd
-    style D fill:#fff3e0,stroke:#ef6c00
-    style C fill:#f3e5f5,stroke:#7b1fa2
-    style B fill:#e8f5e9,stroke:#2e7d32
-    style A fill:#fce4ec,stroke:#c2185b
-&lt;/code&gt;&lt;/pre&gt;
-&lt;table&gt;
-&lt;thead&gt;
-&lt;tr&gt;
-&lt;th&gt;層&lt;/th&gt;
-&lt;th&gt;役割&lt;/th&gt;
-&lt;th&gt;主なツール&lt;/th&gt;
-&lt;/tr&gt;
-&lt;/thead&gt;
-&lt;tbody&gt;
-&lt;tr&gt;
-&lt;td&gt;① モデル&lt;/td&gt;
-&lt;td&gt;安定稼働&lt;/td&gt;
-&lt;td&gt;&lt;code&gt;/model sonnet&lt;/code&gt; 固定&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;② 権限&lt;/td&gt;
-&lt;td&gt;暴走防止&lt;/td&gt;
-&lt;td&gt;&lt;code&gt;settings.json&lt;/code&gt; の deny + Hooks&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;③ 行動原則&lt;/td&gt;
-&lt;td&gt;動作優先・止めない&lt;/td&gt;
-&lt;td&gt;&lt;code&gt;CLAUDE.md&lt;/code&gt; + &lt;code&gt;TODO.md&lt;/code&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;④ 分業&lt;/td&gt;
-&lt;td&gt;コンテキスト圧迫回避&lt;/td&gt;
-&lt;td&gt;Skills + Subagents + MCP&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;⑤ 永続実行&lt;/td&gt;
-&lt;td&gt;24 時間化&lt;/td&gt;
-&lt;td&gt;bash ループ + &lt;code&gt;caffeinate&lt;/code&gt; + &lt;code&gt;launchd&lt;/code&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;/tbody&gt;
-&lt;/table&gt;
-&lt;p&gt;すべて &lt;code&gt;.claude/&lt;/code&gt; 配下と &lt;code&gt;~/Library/LaunchAgents/&lt;/code&gt; だけで完結します。&lt;/p&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 1:モデルは &lt;code&gt;/model sonnet&lt;/code&gt; を明示する&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;Pro プランでは Opus はそもそも使えませんが、&lt;strong&gt;Default のままだと週次 Opus 上限に当たってブロックされます&lt;/strong&gt;。&lt;/li&gt;
-&lt;li&gt;起動直後に必ず &lt;code&gt;/model sonnet&lt;/code&gt; を実行しましょう。5 時間制限なら自動切替が効くため止まりません。&lt;/li&gt;
-&lt;li&gt;残量は &lt;code&gt;npx ccusage@latest blocks --live&lt;/code&gt; で常時確認できます。&lt;code&gt;statusLine&lt;/code&gt; に登録するとプロンプト下に常駐表示されます。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;真犯人は Cache Read&lt;/strong&gt; です。月初に &lt;code&gt;ccusage daily --breakdown&lt;/code&gt; で内訳を確認する習慣をつけてください。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;pre&gt;&lt;code&gt;flowchart LR
-    A[&quot;起動&quot;] --&amp;gt; B{&quot;/model 設定&quot;}
-    B --&amp;gt;|&quot;Default のまま&quot;| C[&quot;❌ 週次 Opus 上限で&amp;lt;br/&amp;gt;ブロック&quot;]
-    B --&amp;gt;|&quot;/model sonnet 明示&quot;| D[&quot;✅ 5h 上限のみ&amp;lt;br/&amp;gt;自動切替で継続&quot;]
-    style C fill:#ffebee,stroke:#c62828
-    style D fill:#e8f5e9,stroke:#2e7d32
-&lt;/code&gt;&lt;/pre&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 2:権限は「三層防衛」で固める&lt;/h2&gt;
-&lt;p&gt;&lt;code&gt;settings.json&lt;/code&gt; の deny には 2025〜2026 年に既知バグが残っているため、&lt;strong&gt;必ず PreToolUse Hook で重ねがけ&lt;/strong&gt;しましょう。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart TB
-    Tool[&quot;Claude がツール実行を試みる&quot;] --&amp;gt; L1{&quot;① settings.json&amp;lt;br/&amp;gt;allow / deny&quot;}
-    L1 --&amp;gt;|&quot;deny ヒット&quot;| Block1[&quot;🛑 ブロック&quot;]
-    L1 --&amp;gt;|&quot;allow / 通過&quot;| L2{&quot;② PreToolUse Hook&amp;lt;br/&amp;gt;block-dangerous.sh&quot;}
-    L2 --&amp;gt;|&quot;exit 2&quot;| Block2[&quot;🛑 ブロック&amp;lt;br/&amp;gt;(deny バグの保険)&quot;]
-    L2 --&amp;gt;|&quot;exit 0&quot;| L3{&quot;③ DevContainer&amp;lt;br/&amp;gt;iptables ファイアウォール&quot;}
-    L3 --&amp;gt;|&quot;許可外通信&quot;| Block3[&quot;🛑 ブロック&quot;]
-    L3 --&amp;gt;|&quot;通過&quot;| Exec[&quot;✅ 実行&quot;]
-
-    style Block1 fill:#ffebee,stroke:#c62828
-    style Block2 fill:#ffebee,stroke:#c62828
-    style Block3 fill:#ffebee,stroke:#c62828
-    style Exec fill:#e8f5e9,stroke:#2e7d32
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;&lt;code&gt;.claude/settings.json&lt;/code&gt; 最小テンプレ&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;{
-  &quot;permissions&quot;: {
-    &quot;defaultMode&quot;: &quot;acceptEdits&quot;,
-    &quot;allow&quot;: [
-      &quot;Bash(npm:*)&quot;, &quot;Bash(pnpm:*)&quot;, &quot;Bash(git status)&quot;, &quot;Bash(git diff *)&quot;,
-      &quot;Bash(git add *)&quot;, &quot;Bash(git commit -m *)&quot;, &quot;Bash(gh *)&quot;,
-      &quot;Read&quot;, &quot;Edit&quot;, &quot;Write&quot;, &quot;Glob&quot;, &quot;Grep&quot;,
-      &quot;mcp__playwright__*&quot;, &quot;mcp__github__*&quot;, &quot;mcp__context7__*&quot;
-    ],
-    &quot;ask&quot;: [&quot;Bash(git push *)&quot;],
-    &quot;deny&quot;: [
-      &quot;Read(./.env)&quot;, &quot;Read(./.env.*)&quot;, &quot;Read(**/.aws/**)&quot;, &quot;Read(**/.ssh/**)&quot;,
-      &quot;Bash(rm -rf:*)&quot;, &quot;Bash(sudo:*)&quot;, &quot;Bash(curl:*)&quot;, &quot;Bash(wget:*)&quot;
-    ]
-  },
-  &quot;hooks&quot;: {
-    &quot;PreToolUse&quot;: [{
-      &quot;matcher&quot;: &quot;Bash&quot;,
-      &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;,
-        &quot;command&quot;: &quot;$CLAUDE_PROJECT_DIR/.claude/hooks/block-dangerous.sh&quot; }]
-    }],
-    &quot;PostToolUse&quot;: [{
-      &quot;matcher&quot;: &quot;Edit|Write|MultiEdit&quot;,
-      &quot;hooks&quot;: [
-        { &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;npx prettier --write \&quot;$CLAUDE_TOOL_INPUT_FILE_PATH\&quot; 2&amp;gt;/dev/null; true&quot; }
-      ]
-    }],
-    &quot;Stop&quot;: [{
-      &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;,
-        &quot;command&quot;: &quot;afplay /System/Library/Sounds/Glass.aiff &amp;amp; osascript -e &apos;display notification \&quot;Task done\&quot; with title \&quot;Claude Code\&quot;&apos;&quot; }]
-    }]
-  }
-}
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;抑えておきたい原則&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;&lt;code&gt;defaultMode: acceptEdits&lt;/code&gt;&lt;/strong&gt; が無人運用の基本です。&lt;code&gt;bypassPermissions&lt;/code&gt; は実機では使わないようにしてください。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;&lt;code&gt;exit 2&lt;/code&gt; でブロッキング&lt;/strong&gt;できるのが Hook の強みです(Unix 慣習と逆なので注意してください)。&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;git push&lt;/code&gt; だけは &lt;code&gt;ask&lt;/code&gt; に置いて、PR 作成だけは人間が確認する運用が安全です。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 3:CLAUDE.md は「200 行以下」「動作ルールだけ」&lt;/h2&gt;
-&lt;p&gt;LLM の指示遵守は 150〜200 個が限界と言われています。&lt;code&gt;@docs/architecture.md&lt;/code&gt; のように外出しして、本体は &lt;strong&gt;行動原則&lt;/strong&gt; に絞りましょう。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart LR
-    subgraph &quot;✅ CLAUDE.md (200 行以内)&quot;
-        A1[&quot;動作原則&amp;lt;br/&amp;gt;3 つだけ&quot;]
-        A2[&quot;禁止事項&amp;lt;br/&amp;gt;(git add -A など)&quot;]
-        A3[&quot;@docs/... import&quot;]
-    end
-    subgraph &quot;📄 外部ファイル&quot;
-        B1[&quot;docs/architecture.md&quot;]
-        B2[&quot;docs/style-guide.md&quot;]
-        B3[&quot;TODO.md&quot;]
-    end
-    A3 -.必要時にロード.-&amp;gt; B1
-    A3 -.必要時にロード.-&amp;gt; B2
-    A3 -.必要時にロード.-&amp;gt; B3
-    style A1 fill:#e1f5ff
-    style A2 fill:#e1f5ff
-    style A3 fill:#e1f5ff
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;必須の 3 原則&lt;/h3&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;動作優先・デザイン後回し&lt;/strong&gt;:UI は最低限の見た目で先に動かす&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;解決困難は TODO.md に「⚠️ Blocked」で記録して次へ&lt;/strong&gt;:3 回連続失敗したら諦める&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;完了報告の禁止条件&lt;/strong&gt;:failing tests / compile errors が残っていたら完了と言わせない&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h3&gt;コピペテンプレ(抜粋)&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;## 開発フロー
-1. `git switch -c feat/&amp;lt;topic&amp;gt;` でブランチ作成
-2. 実装 → `npm run typecheck` → `npm test` → Playwright 検証
-3. 全グリーンで `git add -p` → Conventional Commits でコミット
-4. 機能完了で `gh pr create --fill`
-
-## 解決困難な課題
-- 同じテストが 3 回連続失敗 → TODO.md に「⚠️ Blocked」追記して次へ
-- 不確実な API は Context7 MCP で確認
-
-## 禁止事項
-- `git add -A` 禁止
-- `.env*`、`*.pem` のコミット禁止
-- `any`、`as`、`@ts-ignore` 禁止
-- 既存テストの削除禁止
-&lt;/code&gt;&lt;/pre&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 4:Skills と Subagents で分業する&lt;/h2&gt;
-&lt;pre&gt;&lt;code&gt;flowchart TB
-    Main[&quot;🧠 メインエージェント&amp;lt;br/&amp;gt;(タスク分配)&quot;]
-
-    subgraph &quot;Subagents (独立コンテキスト)&quot;
-        S1[&quot;feature-implementer&amp;lt;br/&amp;gt;+ worktree 隔離&quot;]
-        S2[&quot;test-writer&quot;]
-        S3[&quot;code-reviewer&quot;]
-        S4[&quot;debugger&quot;]
-    end
-
-    subgraph &quot;Skills (共有スキル)&quot;
-        K1[&quot;commit&quot;]
-        K2[&quot;run-tests-and-fix&quot;]
-        K3[&quot;verify-in-browser&amp;lt;br/&amp;gt;(Playwright MCP)&quot;]
-    end
-
-    Main --&amp;gt; S1 &amp;amp; S2 &amp;amp; S3 &amp;amp; S4
-    S1 -.使う.-&amp;gt; K1 &amp;amp; K2 &amp;amp; K3
-    S2 -.使う.-&amp;gt; K2
-    S1 -- 最終要約のみ返却 --&amp;gt; Main
-
-    style Main fill:#fff3e0,stroke:#ef6c00
-    style S1 fill:#e8f5e9
-    style S2 fill:#e8f5e9
-    style S3 fill:#e8f5e9
-    style S4 fill:#e8f5e9
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;Skills は 3 つだけ用意&lt;/h3&gt;
-&lt;p&gt;&lt;code&gt;.claude/skills/&amp;lt;name&amp;gt;/SKILL.md&lt;/code&gt; の YAML frontmatter は &lt;strong&gt;「◯◯と言ったら必ず使え」と押し気味に書く&lt;/strong&gt;のが Anthropic 推奨です。&lt;/p&gt;
-&lt;table&gt;
-&lt;thead&gt;
-&lt;tr&gt;
-&lt;th&gt;Skill&lt;/th&gt;
-&lt;th&gt;役割&lt;/th&gt;
-&lt;/tr&gt;
-&lt;/thead&gt;
-&lt;tbody&gt;
-&lt;tr&gt;
-&lt;td&gt;&lt;code&gt;commit&lt;/code&gt;&lt;/td&gt;
-&lt;td&gt;Conventional Commits を自動生成&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;&lt;code&gt;run-tests-and-fix&lt;/code&gt;&lt;/td&gt;
-&lt;td&gt;テスト実行 + 失敗時の修正&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;&lt;code&gt;verify-in-browser&lt;/code&gt;&lt;/td&gt;
-&lt;td&gt;Playwright MCP で UI を実機検証&lt;/td&gt;
-&lt;/tr&gt;
-&lt;/tbody&gt;
-&lt;/table&gt;
-&lt;h3&gt;Subagents は 4 つに絞る&lt;/h3&gt;
-&lt;p&gt;&lt;code&gt;.claude/agents/&amp;lt;name&amp;gt;.md&lt;/code&gt; に独立コンテキスト・独立権限のエージェントを定義します。&lt;strong&gt;最終要約だけ親に返る&lt;/strong&gt;ためメインを汚染しません。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;feature-implementer&lt;/code&gt;(実装、&lt;code&gt;isolation: worktree&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;test-writer&lt;/code&gt;(テスト作成)&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;code-reviewer&lt;/code&gt;(レビュー)&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;debugger&lt;/code&gt;(デバッグ)&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;5 個以上に増やすと選択ミスが増えます。&lt;strong&gt;3〜7 個が黄金比&lt;/strong&gt;です。&lt;/p&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 5:MCP は &lt;code&gt;.mcp.json&lt;/code&gt; ルート直下に置く&lt;/h2&gt;
-&lt;p&gt;&lt;code&gt;.claude/.mcp.json&lt;/code&gt; だと一部読み込まれない既知不具合があります。&lt;strong&gt;必ずプロジェクトルート&lt;/strong&gt;に置いてください。&lt;/p&gt;
-&lt;p&gt;無人運用に効く 7 点セット:&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;{
-  &quot;mcpServers&quot;: {
-    &quot;github&quot;: {
-      &quot;type&quot;: &quot;http&quot;,
-      &quot;url&quot;: &quot;https://api.githubcopilot.com/mcp&quot;,
-      &quot;headers&quot;: { &quot;Authorization&quot;: &quot;Bearer ${GITHUB_PAT}&quot; }
-    },
-    &quot;playwright&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;@playwright/mcp@latest&quot;, &quot;--browser=chromium&quot;] },
-    &quot;chrome-devtools&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;chrome-devtools-mcp@latest&quot;] },
-    &quot;context7&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@upstash/context7-mcp@latest&quot;] },
-    &quot;sequential-thinking&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-sequential-thinking&quot;] },
-    &quot;memory&quot;: { &quot;command&quot;: &quot;npx&quot;, &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-memory&quot;] }
-  }
-}
-&lt;/code&gt;&lt;/pre&gt;
-&lt;blockquote&gt;
-&lt;p&gt;⚠️ &lt;code&gt;@modelcontextprotocol/server-github&lt;/code&gt; の npm 版は &lt;strong&gt;2025/4 に deprecated&lt;/strong&gt; になりました。GitHub 公式の HTTP 版を使ってください。&lt;/p&gt;
-&lt;/blockquote&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 6:TODO.md 駆動の無限ループで 24 時間化&lt;/h2&gt;
-&lt;p&gt;「LLM の記憶を信じない、ファイルに状態を書き続ける」という &lt;strong&gt;Ralph Wiggum ループ思想&lt;/strong&gt;が核になります。各イテレーションは &lt;strong&gt;フレッシュコンテキスト&lt;/strong&gt; で開始し、知識は Git と TODO.md で永続化させます。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart TB
-    Start([&quot;🌙 launchd 22:00 起動&quot;]) --&amp;gt; Loop{&quot;TODO.md に&amp;lt;br/&amp;gt;[ ] タスクあり?&quot;}
-    Loop --&amp;gt;|&quot;なし&quot;| Done([&quot;🎉 全完了通知&amp;lt;br/&amp;gt;(osascript)&quot;])
-    Loop --&amp;gt;|&quot;あり&quot;| Fresh[&quot;🆕 フレッシュ Claude 起動&amp;lt;br/&amp;gt;(timeout 30m)&quot;]
-    Fresh --&amp;gt; Impl[&quot;実装 → テスト → コミット&amp;lt;br/&amp;gt;→ TODO.md 更新&quot;]
-    Impl --&amp;gt; Check{&quot;結果&quot;}
-    Check --&amp;gt;|&quot;ITERATION_COMPLETE&quot;| Loop
-    Check --&amp;gt;|&quot;usage limit&quot;| Wait[&quot;⏰ リセット時刻まで&amp;lt;br/&amp;gt;caffeinate -i sleep&quot;]
-    Wait --&amp;gt; Loop
-    Check --&amp;gt;|&quot;3 回連続失敗&quot;| Block[&quot;⚠️ TODO.md に Blocked 追記&quot;]
-    Block --&amp;gt; Loop
-
-    style Start fill:#e1f5ff
-    style Done fill:#e8f5e9
-    style Wait fill:#fff3e0
-    style Block fill:#ffebee
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;&lt;code&gt;claude-loop.sh&lt;/code&gt;(macOS / Linux 両対応・最小版)&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;#!/usr/bin/env bash
-set -uo pipefail
-TODO=&quot;$(pwd)/TODO.md&quot;; LOG_DIR=&quot;$(pwd)/.claude-loop&quot;; mkdir -p &quot;$LOG_DIR&quot;
-ITER=0; MAX_ITER=&quot;${MAX_ITER:-50}&quot;
-
-while (( ITER &amp;lt; MAX_ITER )); do
-  ITER=$((ITER + 1)); LOG=&quot;$LOG_DIR/iter_${ITER}.log&quot;
-
-  # 未完了タスクが無ければ終了
-  grep -qE &apos;^\s*-\s*\[\s*\]&apos; &quot;$TODO&quot; 2&amp;gt;/dev/null || {
-    osascript -e &apos;display notification &quot;ALL DONE 🎉&quot; with title &quot;Claude Loop&quot;&apos;
-    break
-  }
-
-  timeout 30m claude -p &quot;TODO.md の最上位 [ ] タスクを実装→テスト→コミット→[x]更新。
-完了で &apos;ITERATION_COMPLETE&apos; を最終行に出力。3 回連続失敗で ⚠️Blocked 追記して次へ。&quot; \
-    --permission-mode acceptEdits --output-format text 2&amp;gt;&amp;amp;1 | tee &quot;$LOG&quot;
-
-  # リミット検知 → リセット時刻まで待機
-  if grep -qiE &quot;usage limit reached&quot; &quot;$LOG&quot;; then
-    reset=$(grep -oE &apos;reset at [0-9]+(am|pm)&apos; &quot;$LOG&quot; | tail -1 | awk &apos;{print $3}&apos;)
-    sleep_for=$(( $(date -j -f &apos;%I%p&apos; &quot;$reset&quot; +%s 2&amp;gt;/dev/null || echo 1800) - $(date +%s) + 60 ))
-    (( sleep_for &amp;lt; 60 )) &amp;amp;&amp;amp; sleep_for=1800
-    caffeinate -i sleep &quot;$sleep_for&quot;
-  fi
-done
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;tmux で起動する場合&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;tmux new-session -d -s claude-loop \
-  &quot;caffeinate -i ./claude-loop.sh &amp;gt; .claude-loop/run.log 2&amp;gt;&amp;amp;1&quot;
-tmux attach -t claude-loop   # 監視
-# Ctrl+b d でデタッチ
-&lt;/code&gt;&lt;/pre&gt;
-&lt;hr /&gt;
-&lt;h2&gt;ベストプラクティス 7:Mac の launchd で完全無人化(cron は使わない)&lt;/h2&gt;
-&lt;p&gt;&lt;strong&gt;cron は寝てる Mac では発火しません&lt;/strong&gt;。launchd 一択です。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart LR
-    A[&quot;💤 Mac スリープ中&quot;] --&amp;gt; B{{&quot;launchd&amp;lt;br/&amp;gt;22:00 起床&quot;}}
-    B --&amp;gt; C[&quot;caffeinate -i&amp;lt;br/&amp;gt;(スリープ抑止)&quot;]
-    C --&amp;gt; D[&quot;claude-loop.sh&quot;]
-    D --&amp;gt; E[&quot;朝起きたら&amp;lt;br/&amp;gt;PR が積み上がっている&quot;]
-
-    style A fill:#eceff1
-    style B fill:#e1f5ff,stroke:#0277bd
-    style C fill:#fff3e0
-    style E fill:#e8f5e9,stroke:#2e7d32
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;&lt;code&gt;~/Library/LaunchAgents/com.user.claude-loop.plist&lt;/code&gt;&lt;/h3&gt;
-&lt;pre&gt;&lt;code&gt;&amp;lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&amp;gt;
-&amp;lt;plist version=&quot;1.0&quot;&amp;gt;&amp;lt;dict&amp;gt;
-  &amp;lt;key&amp;gt;Label&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;com.user.claude-loop&amp;lt;/string&amp;gt;
-  &amp;lt;key&amp;gt;ProgramArguments&amp;lt;/key&amp;gt;&amp;lt;array&amp;gt;
-    &amp;lt;string&amp;gt;/usr/bin/caffeinate&amp;lt;/string&amp;gt;&amp;lt;string&amp;gt;-i&amp;lt;/string&amp;gt;
-    &amp;lt;string&amp;gt;/bin/bash&amp;lt;/string&amp;gt;&amp;lt;string&amp;gt;-lc&amp;lt;/string&amp;gt;
-    &amp;lt;string&amp;gt;cd /Users/me/projects/myapp &amp;amp;&amp;amp; /usr/local/bin/claude-loop.sh&amp;lt;/string&amp;gt;
-  &amp;lt;/array&amp;gt;
-  &amp;lt;key&amp;gt;StartCalendarInterval&amp;lt;/key&amp;gt;
-    &amp;lt;dict&amp;gt;&amp;lt;key&amp;gt;Hour&amp;lt;/key&amp;gt;&amp;lt;integer&amp;gt;22&amp;lt;/integer&amp;gt;&amp;lt;key&amp;gt;Minute&amp;lt;/key&amp;gt;&amp;lt;integer&amp;gt;0&amp;lt;/integer&amp;gt;&amp;lt;/dict&amp;gt;
-  &amp;lt;key&amp;gt;EnvironmentVariables&amp;lt;/key&amp;gt;
-    &amp;lt;dict&amp;gt;&amp;lt;key&amp;gt;PATH&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin&amp;lt;/string&amp;gt;&amp;lt;/dict&amp;gt;
-  &amp;lt;key&amp;gt;StandardOutPath&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/Users/me/.claude-loop/stdout.log&amp;lt;/string&amp;gt;
-  &amp;lt;key&amp;gt;StandardErrorPath&amp;lt;/key&amp;gt;&amp;lt;string&amp;gt;/Users/me/.claude-loop/stderr.log&amp;lt;/string&amp;gt;
-&amp;lt;/dict&amp;gt;&amp;lt;/plist&amp;gt;
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3&gt;4 つの「壁」を事前に潰しましょう(GMO ペパボの知見)&lt;/h3&gt;
-&lt;p&gt;cron / launchd で自走させるとき、毎回ハマる 4 つのポイントがあります。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt;flowchart LR
-    Start[&quot;🚀 launchd 起動&quot;] --&amp;gt; W1{&quot;壁 ①&amp;lt;br/&amp;gt;Bypass&amp;lt;br/&amp;gt;permissions&quot;}
-    W1 --&amp;gt;|&quot;OK&quot;| W2{&quot;壁 ②&amp;lt;br/&amp;gt;Trust this&amp;lt;br/&amp;gt;folder&quot;}
-    W2 --&amp;gt;|&quot;OK&quot;| W3{&quot;壁 ③&amp;lt;br/&amp;gt;MCP&amp;lt;br/&amp;gt;allow/deny&quot;}
-    W3 --&amp;gt;|&quot;OK&quot;| W4{&quot;壁 ④&amp;lt;br/&amp;gt;ファイル&amp;lt;br/&amp;gt;除外リスト&quot;}
-    W4 --&amp;gt;|&quot;OK&quot;| Run[&quot;✅ 自走開始&quot;]
-
-    W1 -.解決策.-&amp;gt; S1[&quot;acceptEdits 設定&quot;]
-    W2 -.解決策.-&amp;gt; S2[&quot;事前に対話モードで&amp;lt;br/&amp;gt;一度開く&quot;]
-    W3 -.解決策.-&amp;gt; S3[&quot;事前 allowlist&quot;]
-    W4 -.解決策.-&amp;gt; S4[&quot;.env 等の deny を&amp;lt;br/&amp;gt;settings.json に&quot;]
-
-    style Run fill:#e8f5e9,stroke:#2e7d32
-&lt;/code&gt;&lt;/pre&gt;
-&lt;table&gt;
-&lt;thead&gt;
-&lt;tr&gt;
-&lt;th&gt;壁&lt;/th&gt;
-&lt;th&gt;内容&lt;/th&gt;
-&lt;th&gt;解決策&lt;/th&gt;
-&lt;/tr&gt;
-&lt;/thead&gt;
-&lt;tbody&gt;
-&lt;tr&gt;
-&lt;td&gt;① Bypass permissions&lt;/td&gt;
-&lt;td&gt;権限プロンプトで止まる&lt;/td&gt;
-&lt;td&gt;&lt;code&gt;--permission-mode acceptEdits&lt;/code&gt;&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;② Trust this folder&lt;/td&gt;
-&lt;td&gt;初回起動で信頼確認&lt;/td&gt;
-&lt;td&gt;対話モードで一度開く、もしくは &lt;code&gt;~/.claude.json&lt;/code&gt; の &lt;code&gt;hasTrustDialogAccepted: true&lt;/code&gt; を直書き&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;③ MCP の allow/deny&lt;/td&gt;
-&lt;td&gt;MCP ツールで止まる&lt;/td&gt;
-&lt;td&gt;事前に対話モードで一度許可&lt;/td&gt;
-&lt;/tr&gt;
-&lt;tr&gt;
-&lt;td&gt;④ ファイル除外&lt;/td&gt;
-&lt;td&gt;&lt;code&gt;.env&lt;/code&gt; などへのアクセス&lt;/td&gt;
-&lt;td&gt;settings.json の deny に明記&lt;/td&gt;
-&lt;/tr&gt;
-&lt;/tbody&gt;
-&lt;/table&gt;
-&lt;hr /&gt;
-&lt;h2&gt;推奨ディレクトリ構成&lt;/h2&gt;
-&lt;pre&gt;&lt;code&gt;~/projects/myapp/
-├── CLAUDE.md                  # 200 行以下、行動原則だけ
-├── TODO.md                    # [ ] / [x] / ⚠️ Blocked
-├── .mcp.json                  # ルート直下が必須
-├── .claude/
-│   ├── settings.json          # 権限 + Hooks
-│   ├── skills/{commit,run-tests-and-fix,verify-in-browser}/SKILL.md
-│   ├── agents/{feature-implementer,test-writer,code-reviewer,debugger}.md
-│   └── hooks/block-dangerous.sh
-└── specs/&amp;lt;feature&amp;gt;/{requirements,design,tasks}.md   # SDD
-&lt;/code&gt;&lt;/pre&gt;
-&lt;hr /&gt;
-&lt;h2&gt;全体の流れ:要件 1 行から PR まで&lt;/h2&gt;
-&lt;pre&gt;&lt;code&gt;sequenceDiagram
-    actor User as 👤 あなた
-    participant TODO as 📝 TODO.md
-    participant Loop as 🔁 claude-loop.sh
-    participant Claude as 🧠 Claude (Sonnet)
-    participant Sub as 👥 Subagents
-    participant GH as 🐙 GitHub
-
-    User-&amp;gt;&amp;gt;TODO: 機能要件を 1 行追記
-    User-&amp;gt;&amp;gt;Loop: launchd 22:00 起動
-    loop 各タスク (フレッシュコンテキスト)
-        Loop-&amp;gt;&amp;gt;Claude: TODO の [ ] タスクを渡す
-        Claude-&amp;gt;&amp;gt;Sub: feature-implementer に委譲
-        Sub-&amp;gt;&amp;gt;Sub: 実装 + test-writer + reviewer
-        Sub--&amp;gt;&amp;gt;Claude: 完了要約のみ返却
-        Claude-&amp;gt;&amp;gt;GH: gh pr create --fill
-        Claude-&amp;gt;&amp;gt;TODO: [x] に更新
-    end
-    Loop-&amp;gt;&amp;gt;User: 🎉 朝起きたら PR が並んでいる
-&lt;/code&gt;&lt;/pre&gt;
-&lt;hr /&gt;
-&lt;h2&gt;チェックリスト:今日やること&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;[ ] &lt;code&gt;/model sonnet&lt;/code&gt; を明示する習慣をつける&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;ccusage statusline&lt;/code&gt; を &lt;code&gt;~/.claude/settings.json&lt;/code&gt; に登録する&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;.claude/settings.json&lt;/code&gt; の deny に &lt;code&gt;.env&lt;/code&gt; / &lt;code&gt;rm -rf&lt;/code&gt; / &lt;code&gt;sudo&lt;/code&gt; を追加する&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;.claude/hooks/block-dangerous.sh&lt;/code&gt; で deny を二重化する&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;CLAUDE.md&lt;/code&gt; を 200 行以下に削り、3 原則を明記する&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;.mcp.json&lt;/code&gt; をルート直下に置き、Playwright + GitHub + Context7 を登録する&lt;/li&gt;
-&lt;li&gt;[ ] Skills を &lt;code&gt;commit&lt;/code&gt; / &lt;code&gt;run-tests-and-fix&lt;/code&gt; / &lt;code&gt;verify-in-browser&lt;/code&gt; の 3 つだけ作る&lt;/li&gt;
-&lt;li&gt;[ ] Subagents を 4 つに絞る(&lt;code&gt;isolation: worktree&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;[ ] &lt;code&gt;claude-loop.sh&lt;/code&gt; + &lt;code&gt;caffeinate&lt;/code&gt; で tmux 起動を試す&lt;/li&gt;
-&lt;li&gt;[ ] 安定したら launchd plist で 22:00 起動に登録する&lt;/li&gt;
-&lt;/ul&gt;
-&lt;hr /&gt;
-&lt;h2&gt;まとめ&lt;/h2&gt;
-&lt;p&gt;Pro プランで 24 時間自律稼働させる肝は、派手な機能ではなく &lt;strong&gt;地味な 3 つの徹底&lt;/strong&gt; にあります。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;権限は三層で固める&lt;/strong&gt;(settings の allow/deny + PreToolUse Hook + DevContainer)&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;行動原則は短く書く&lt;/strong&gt;(CLAUDE.md は 200 行、解決困難は次へ)&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;状態はファイルに書く&lt;/strong&gt;(TODO.md + Git で記憶を永続化、コンテキストはフレッシュ)&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;これに &lt;code&gt;caffeinate&lt;/code&gt; + &lt;code&gt;launchd&lt;/code&gt; という 2 つの Mac 固有の小技を足せば、寝ている間に PR が積み上がる環境が完成します。残るボトルネックは Claude ではなく &lt;strong&gt;人間が書く要件の質&lt;/strong&gt; だけで、それを &lt;code&gt;requirements.md&lt;/code&gt; に EARS 記法で書ければ、あとは任せられます。&lt;/p&gt;
-&lt;hr /&gt;
-&lt;h3&gt;関連&lt;/h3&gt;
-&lt;ul&gt;
-&lt;li&gt;元の網羅版:[[2026-04-28_Claude Code を Pro プランで 24 時間自律稼働させる完全ガイド.md]]&lt;/li&gt;
-&lt;/ul&gt;
 </content:encoded></item><item><title>Macディスクスペース確保操作</title><link>https://noccalabs.com/posts/2026-04-27_mac%E3%83%87%E3%82%A3%E3%82%B9%E3%82%AF%E3%82%B9%E3%83%9A%E3%83%BC%E3%82%B9%E7%A2%BA%E4%BF%9D%E6%93%8D%E4%BD%9C/</link><guid isPermaLink="true">https://noccalabs.com/posts/2026-04-27_mac%E3%83%87%E3%82%A3%E3%82%B9%E3%82%AF%E3%82%B9%E3%83%9A%E3%83%BC%E3%82%B9%E7%A2%BA%E4%BF%9D%E6%93%8D%E4%BD%9C/</guid><pubDate>Mon, 27 Apr 2026 00:00:00 GMT</pubDate><content:encoded>&lt;h2&gt;概要&lt;/h2&gt;
 &lt;p&gt;Macのストレージは新しいバージョンのmacOSやアプリケーション更新により、気づかないうちに容量が逼迫することがあります。本記事では、Macでディスクスペースを確保するための調査方法と削減テクニック、開発環境固有の容量問題、そしてよくあるトラブルシューティングをまとめています。&lt;/p&gt;
 &lt;h2&gt;目次&lt;/h2&gt;
@@ -33880,20 +34351,6 @@ Amazon 売れ筋ランキング: Kindleストア 有料タイトル - 21,411位 
 &lt;ul&gt;
 &lt;li&gt;コンサルタントとしての考え方の基礎的な要素が知りたかった&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>Github実践入門</title><link>https://noccalabs.com/posts/2019_03_github%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://noccalabs.com/posts/2019_03_github%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</guid><pubDate>Fri, 01 Mar 2019 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Github実践入門&lt;/h1&gt;
-&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2019_03_github.jpg&quot; alt=&quot;2019_03_github&quot; title=&quot;2019_03_github&quot; style=&quot;width:980px&quot;&amp;gt;
-&amp;lt;/div&amp;gt;&lt;/p&gt;
-&lt;h2&gt;学んだこと&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;そもそも「Githubとは」という部分&lt;/li&gt;
-&lt;li&gt;Githubの基本的な使い方を手を動かしながら確認できた&lt;/li&gt;
-&lt;li&gt;途中、UIがそもそも変わっており、情報として古さを感じたため、さっと確認で済ませている&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;手に取った理由&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;業務でGitの構成管理方針を決定する立場となったため、今一度基礎から情報を取得する必要があると考えたため&lt;/li&gt;
-&lt;/ul&gt;
 </content:encoded></item><item><title>Azure実践ガイド</title><link>https://noccalabs.com/posts/2019_03_azure%E5%AE%9F%E8%B7%B5%E3%82%AC%E3%82%A4%E3%83%89/</link><guid isPermaLink="true">https://noccalabs.com/posts/2019_03_azure%E5%AE%9F%E8%B7%B5%E3%82%AC%E3%82%A4%E3%83%89/</guid><pubDate>Fri, 01 Mar 2019 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Azure実践ガイド&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
 &amp;lt;img src=&quot;/img/cover/2019_03_azure.jpg&quot; alt=&quot;2019_03_azure&quot; title=&quot;2019_03_azure&quot; style=&quot;width:980px&quot;&amp;gt;
@@ -33910,6 +34367,20 @@ Amazon 売れ筋ランキング: Kindleストア 有料タイトル - 21,411位 
 &lt;h2&gt;手に取った理由&lt;/h2&gt;
 &lt;ul&gt;
 &lt;li&gt;業務でAzure環境を使用することになり、基礎知識を養うために購入&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>Github実践入門</title><link>https://noccalabs.com/posts/2019_03_github%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://noccalabs.com/posts/2019_03_github%E5%AE%9F%E8%B7%B5%E5%85%A5%E9%96%80/</guid><pubDate>Fri, 01 Mar 2019 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Github実践入門&lt;/h1&gt;
+&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2019_03_github.jpg&quot; alt=&quot;2019_03_github&quot; title=&quot;2019_03_github&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;/div&amp;gt;&lt;/p&gt;
+&lt;h2&gt;学んだこと&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;そもそも「Githubとは」という部分&lt;/li&gt;
+&lt;li&gt;Githubの基本的な使い方を手を動かしながら確認できた&lt;/li&gt;
+&lt;li&gt;途中、UIがそもそも変わっており、情報として古さを感じたため、さっと確認で済ませている&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;手に取った理由&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;業務でGitの構成管理方針を決定する立場となったため、今一度基礎から情報を取得する必要があると考えたため&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>Googleアシスタントアプリ開発入門</title><link>https://noccalabs.com/posts/2019_01_google%E3%82%A2%E3%82%B7%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%88%E3%82%A2%E3%83%97%E3%83%AA%E9%96%8B%E7%99%BA%E5%85%A5%E9%96%80/</link><guid isPermaLink="true">https://noccalabs.com/posts/2019_01_google%E3%82%A2%E3%82%B7%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%88%E3%82%A2%E3%83%97%E3%83%AA%E9%96%8B%E7%99%BA%E5%85%A5%E9%96%80/</guid><pubDate>Tue, 01 Jan 2019 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;Googleアシスタントアプリ開発入門&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
@@ -39825,41 +40296,6 @@ public static long generateSerialNumber() {
 &lt;ul&gt;
 &lt;li&gt;Gold資格取得&lt;/li&gt;
 &lt;/ul&gt;
-</content:encoded></item><item><title>完全合格ORACLE-MASTER-DBA12c_Bronze</title><link>https://noccalabs.com/posts/2015_05_%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCoracle-master-dba12c_bronze/</link><guid isPermaLink="true">https://noccalabs.com/posts/2015_05_%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCoracle-master-dba12c_bronze/</guid><pubDate>Wed, 01 Apr 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;完全合格ORACLE-MASTER-DBA12c_Bronze&lt;/h1&gt;
-&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
-&amp;lt;img src=&quot;/img/cover/2015_05_dba.JPG&quot; alt=&quot;2015_05_dba&quot; title=&quot;2015_05_dba&quot; style=&quot;width:980px&quot;&amp;gt;
-&amp;lt;/div&amp;gt;&lt;/p&gt;
-&lt;h2&gt;学んだこと&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;OracleDBの仕組み&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;データベース管理概要&lt;/li&gt;
-&lt;li&gt;ソフトウェアのインストール&lt;/li&gt;
-&lt;li&gt;Oracle Enterprise Manager Database ExpressおよびSQL管理ツール&lt;/li&gt;
-&lt;li&gt;Oracleネットワーク環境&lt;/li&gt;
-&lt;li&gt;インスタンス管理&lt;/li&gt;
-&lt;li&gt;データベース領域構造&lt;/li&gt;
-&lt;li&gt;ユーザおよびセキュリティ&lt;/li&gt;
-&lt;li&gt;バックアップリカバリ&lt;/li&gt;
-&lt;li&gt;データベースの監視&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;DBMS機能ってこんなのがあるんだということを把握&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;この時期に発売されていた 12c の教科書がこれしかなかったので本書を選んだが、記載方法が自分好みではなかった..&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;a href=&quot;/pdf/%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCORACLE-MASTER-DBA12c_Bronze.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2&gt;手に取った理由&lt;/h2&gt;
-&lt;ul&gt;
-&lt;li&gt;DBMSの一般的な知識がつけたかった&lt;/li&gt;
-&lt;li&gt;Oracleは１年目に業務で触っていたため、書籍で勉強を進めていくのに一番よいと判断した&lt;/li&gt;
-&lt;/ul&gt;
 </content:encoded></item><item><title>オラクル認定資格教科書JavaプログラマGoldSE7</title><link>https://noccalabs.com/posts/2015_04_%E3%82%AA%E3%83%A9%E3%82%AF%E3%83%AB%E8%AA%8D%E5%AE%9A%E8%B3%87%E6%A0%BC%E6%95%99%E7%A7%91%E6%9B%B8java%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9Egoldse7/</link><guid isPermaLink="true">https://noccalabs.com/posts/2015_04_%E3%82%AA%E3%83%A9%E3%82%AF%E3%83%AB%E8%AA%8D%E5%AE%9A%E8%B3%87%E6%A0%BC%E6%95%99%E7%A7%91%E6%9B%B8java%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9Egoldse7/</guid><pubDate>Wed, 01 Apr 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;オラクル認定資格教科書JavaプログラマGoldSE7&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
 &amp;lt;img src=&quot;/img/cover/2015_04_java_gold.JPG&quot; alt=&quot;2015_04_java_gold&quot; title=&quot;2015_04_java_gold&quot; style=&quot;width:980px&quot;&amp;gt;
@@ -39907,6 +40343,41 @@ public static long generateSerialNumber() {
 &lt;ul&gt;
 &lt;li&gt;Silverのステップアップとして、JavaGold取得を決意&lt;/li&gt;
 &lt;li&gt;より実用的な深い知識を習得するため&lt;/li&gt;
+&lt;/ul&gt;
+</content:encoded></item><item><title>完全合格ORACLE-MASTER-DBA12c_Bronze</title><link>https://noccalabs.com/posts/2015_05_%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCoracle-master-dba12c_bronze/</link><guid isPermaLink="true">https://noccalabs.com/posts/2015_05_%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCoracle-master-dba12c_bronze/</guid><pubDate>Wed, 01 Apr 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;完全合格ORACLE-MASTER-DBA12c_Bronze&lt;/h1&gt;
+&lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
+&amp;lt;img src=&quot;/img/cover/2015_05_dba.JPG&quot; alt=&quot;2015_05_dba&quot; title=&quot;2015_05_dba&quot; style=&quot;width:980px&quot;&amp;gt;
+&amp;lt;/div&amp;gt;&lt;/p&gt;
+&lt;h2&gt;学んだこと&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;OracleDBの仕組み&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;データベース管理概要&lt;/li&gt;
+&lt;li&gt;ソフトウェアのインストール&lt;/li&gt;
+&lt;li&gt;Oracle Enterprise Manager Database ExpressおよびSQL管理ツール&lt;/li&gt;
+&lt;li&gt;Oracleネットワーク環境&lt;/li&gt;
+&lt;li&gt;インスタンス管理&lt;/li&gt;
+&lt;li&gt;データベース領域構造&lt;/li&gt;
+&lt;li&gt;ユーザおよびセキュリティ&lt;/li&gt;
+&lt;li&gt;バックアップリカバリ&lt;/li&gt;
+&lt;li&gt;データベースの監視&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;DBMS機能ってこんなのがあるんだということを把握&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;この時期に発売されていた 12c の教科書がこれしかなかったので本書を選んだが、記載方法が自分好みではなかった..&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;a href=&quot;/pdf/%E5%AE%8C%E5%85%A8%E5%90%88%E6%A0%BCORACLE-MASTER-DBA12c_Bronze.pdf&quot;&gt;学習ログ&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;手に取った理由&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;DBMSの一般的な知識がつけたかった&lt;/li&gt;
+&lt;li&gt;Oracleは１年目に業務で触っていたため、書籍で勉強を進めていくのに一番よいと判断した&lt;/li&gt;
 &lt;/ul&gt;
 </content:encoded></item><item><title>電話はなぜつながるのか</title><link>https://noccalabs.com/posts/2015_01_%E9%9B%BB%E8%A9%B1%E3%81%AF%E3%81%AA%E3%81%9C%E3%81%A4%E3%81%AA%E3%81%8C%E3%82%8B%E3%81%AE%E3%81%8B/</link><guid isPermaLink="true">https://noccalabs.com/posts/2015_01_%E9%9B%BB%E8%A9%B1%E3%81%AF%E3%81%AA%E3%81%9C%E3%81%A4%E3%81%AA%E3%81%8C%E3%82%8B%E3%81%AE%E3%81%8B/</guid><pubDate>Sun, 01 Feb 2015 00:00:00 GMT</pubDate><content:encoded>&lt;h1&gt;電話はなぜつながるのか&lt;/h1&gt;
 &lt;p&gt;&amp;lt;div style=&quot;text-align:center; margin-bottom: 40px&quot;&amp;gt;
